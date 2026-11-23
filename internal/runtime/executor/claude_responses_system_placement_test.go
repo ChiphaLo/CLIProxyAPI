@@ -74,6 +74,52 @@ func claudeSystemTurnTexts(body []byte) []string {
 	return texts
 }
 
+// A resumed Responses turn may contain several developer items at the same
+// boundary. Anthropic does not accept the resulting adjacent system turns.
+func TestResponsesCoalescesAdjacentSystemTurnsOnClaudeWire(t *testing.T) {
+	const model = "claude-opus-5-5"
+	const payload = `{"model":"claude-opus-5-5","input":[
+		{"role":"user","content":"first turn"},
+		{"role":"assistant","content":"first answer"},
+		{"role":"developer","content":"First instruction."},
+		{"role":"system","content":[{"type":"input_text","text":"Second instruction.","cache_control":{"type":"ephemeral","ttl":"1h"}}]},
+		{"role":"user","content":"next turn"},
+		{"role":"assistant","content":"next answer"},
+		{"role":"developer","content":"Third instruction."},
+		{"role":"system","content":"Fourth instruction."},
+		{"role":"user","content":"resume"}
+	]}`
+	for name, call := range responsesPlacementCalls {
+		t.Run(name, func(t *testing.T) {
+			upstream := &midSystemUpstream{}
+			ex := NewClaudeExecutor(midSystemConfig())
+			if err := call(t, ex, upstream.context(t, nil), midSystemAuth(), model, []byte(payload)); err != nil {
+				t.Fatal(err)
+			}
+			if !upstream.called {
+				t.Fatal("expected the request to reach the upstream")
+			}
+			messages := ojson.GetBytes(upstream.body, "messages").Array()
+			for i, message := range messages {
+				if message.Get("role").String() == "system" && !isClaudeSystemDirectiveMessage(message) &&
+					i+1 < len(messages) && messages[i+1].Get("role").String() != "assistant" {
+					t.Fatalf("invalid system turn at messages.%d", i)
+				}
+			}
+			var joined []string
+			for _, turn := range claudeSystemTurnTexts(upstream.body) {
+				if strings.Contains(turn, "instruction.") {
+					joined = append(joined, turn)
+				}
+			}
+			if len(joined) != 2 || joined[0] != "First instruction.\n\nSecond instruction." ||
+				joined[1] != "Third instruction.\n\nFourth instruction." {
+				t.Fatalf("instructions not coalesced at their respective boundaries: %v", joined)
+			}
+		})
+	}
+}
+
 // With the cloaked wire and a model that accepts mid-conversation system turns,
 // the developer item reaches the upstream right after the user message it
 // preceded, so the messages of earlier turns keep their cached prefix.
