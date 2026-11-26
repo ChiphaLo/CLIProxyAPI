@@ -57,8 +57,8 @@ func convertOpenAIRequestToCodex(modelName string, inputRawJSON []byte, stream b
 	}
 
 	// Map reasoning effort
-	if v := root.Get("reasoning_effort"); v.Exists() {
-		_ = outDoc.Set("reasoning.effort", v.Value())
+	if v := root.Get("reasoning_effort"); v.Type == ojson.String && strings.TrimSpace(v.String()) != "" {
+		_ = outDoc.Set("reasoning.effort", strings.TrimSpace(v.String()))
 	} else {
 		_ = outDoc.Set("reasoning.effort", "medium")
 	}
