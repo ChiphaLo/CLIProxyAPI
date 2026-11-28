@@ -1,5 +1,3 @@
-//go:build linux
-
 package gateway
 
 import (
@@ -14,7 +12,6 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
@@ -30,11 +27,15 @@ import (
 
 type conversionBenchmarkHarness struct{ router http.Handler }
 
-func newConversionBenchmarkHarness(b *testing.B) conversionBenchmarkHarness {
+func newConversionBenchmarkHarness(b testing.TB, observer func(*http.Request)) conversionBenchmarkHarness {
 	b.Helper()
 	gin.SetMode(gin.TestMode)
 	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.Copy(io.Discard, r.Body)
+		if observer == nil {
+			_, _ = io.Copy(io.Discard, r.Body)
+		} else {
+			observer(r)
+		}
 		_ = r.Body.Close()
 		w.Header().Set("Content-Type", "text/event-stream")
 		switch r.URL.Path {
@@ -117,11 +118,6 @@ func (h conversionBenchmarkHarness) request(payload []byte) (int, bool) {
 	h.router.ServeHTTP(w, r)
 	return w.Body.Len(), w.Code == 200 && bytes.Contains(w.Body.Bytes(), []byte("response.completed"))
 }
-func pipelineCPUSeconds() float64 {
-	var r syscall.Rusage
-	_ = syscall.Getrusage(syscall.RUSAGE_SELF, &r)
-	return float64(r.Utime.Sec+r.Stime.Sec) + float64(r.Utime.Usec+r.Stime.Usec)/1e6
-}
 func pipelineGCSeconds() float64 {
 	s := []metrics.Sample{{Name: "/cpu/classes/gc/total:cpu-seconds"}}
 	metrics.Read(s)
@@ -132,7 +128,7 @@ func BenchmarkFullPipeline(b *testing.B) {
 	for _, model := range []string{"gpt-6.1-sol", "claude-opus-5-5", "deepseek-v4.1-flash"} {
 		for _, mib := range []int{1, 8, 32} {
 			b.Run(fmt.Sprintf("%s/%dMiB", model, mib), func(b *testing.B) {
-				h := newConversionBenchmarkHarness(b)
+				h := newConversionBenchmarkHarness(b, nil)
 				payload := fullPipelineFixture(model, mib)
 				if _, ok := h.request(payload); !ok {
 					b.Fatal("mock protocol did not complete")
@@ -162,7 +158,7 @@ func BenchmarkFullPipeline(b *testing.B) {
 func BenchmarkFullPipelineConcurrency(b *testing.B) {
 	for _, workers := range []int{1, 4, 16} {
 		b.Run(fmt.Sprintf("Claude/1MiB/%dWorkers", workers), func(b *testing.B) {
-			h := newConversionBenchmarkHarness(b)
+			h := newConversionBenchmarkHarness(b, nil)
 			payload := fullPipelineFixture("claude-opus-5-5", 1)
 			if _, ok := h.request(payload); !ok {
 				b.Fatal("mock protocol did not complete")
