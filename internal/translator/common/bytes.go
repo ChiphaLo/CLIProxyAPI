@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"strconv"
+	"strings"
 
 	"github.com/MoeForge/moego/ojson"
 )
@@ -74,12 +75,50 @@ func SetRawArrayItems(data []byte, path string, items [][]byte) []byte {
 	return data
 }
 
-// SetRawArrayItemsDoc replaces a JSON array at path in doc with raw items.
+// SetRawArrayItemsDoc replaces a JSON array without a []byte-to-string copy.
+// The Builder owns the returned JSON text, so Doc can retain it safely.
 func SetRawArrayItemsDoc(doc *ojson.Doc, path string, items [][]byte) {
 	if doc == nil || len(items) == 0 {
 		return
 	}
-	_ = doc.SetRawBytes(path, JoinRawArray(items))
+	var out strings.Builder
+	size := len(items) + 1
+	for _, item := range items {
+		size += len(item)
+	}
+	out.Grow(size)
+	out.WriteByte('[')
+	for i, item := range items {
+		if i > 0 {
+			out.WriteByte(',')
+		}
+		out.Write(item)
+	}
+	out.WriteByte(']')
+	_ = doc.SetRaw(path, out.String())
+}
+
+// SetRawStringArrayDoc replaces an array with already serialized immutable
+// items. Assemble the array once without copying each item into a byte slice.
+func SetRawStringArrayDoc(doc *ojson.Doc, path string, items []string) error {
+	var out strings.Builder
+	size := len(items) + 1
+	if len(items) == 0 {
+		size = 2
+	}
+	for _, item := range items {
+		size += len(item)
+	}
+	out.Grow(size)
+	out.WriteByte('[')
+	for i, item := range items {
+		if i > 0 {
+			out.WriteByte(',')
+		}
+		out.WriteString(item)
+	}
+	out.WriteByte(']')
+	return doc.SetRaw(path, out.String())
 }
 
 // SSEEventData builds one complete SSE frame. Each frame carries its own

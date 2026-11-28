@@ -1,6 +1,8 @@
 package session
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -120,6 +122,26 @@ func TestForwardExplicitSessionNeedsNoDerivedClaim(t *testing.T) {
 	for _, body := range []string{`{"session_id":"session","input":"hello"}`, `{"prompt_cache_key":"cache","input":"hello"}`, `{"metadata":{"user_id":"opaque"},"input":"hello"}`} {
 		if ForwardDerivedID([]byte(body), sdktranslator.FormatOpenAIResponse, "scope", nil) != "" {
 			t.Fatal("explicit identity was unnecessarily derived")
+		}
+	}
+}
+
+func TestCanonicalRootDigestPreservesLargeStringEncoding(t *testing.T) {
+	for _, suffix := range []string{"", "<>&", "中文", "\u2028\u2029", "\xff", "\"\\\n"} {
+		root := canonicalRoot{
+			Version: identityVersion, Format: "openai-response", CallerScope: "test",
+			Instructions: []string{"<instruction>"},
+			User:         []canonicalPart{{Kind: "image", MIME: "image/png", Value: strings.Repeat("AB+/CD==", 1024) + suffix}},
+			Resource:     "resource",
+		}
+		raw, err := json.Marshal(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		digest := sha256.Sum256(raw)
+		want := identityPrefix + hex.EncodeToString(digest[:])
+		if got := hashRoot(root); got != want {
+			t.Fatalf("identity changed for suffix %q: %s != %s", suffix, got, want)
 		}
 	}
 }

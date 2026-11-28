@@ -169,6 +169,9 @@ func (r *Registry) TranslateRequestEnvelope(ctx context.Context, from, to Format
 // configurationUpdates captures only Responses update items before and after a plugin
 // normalizer. A native cross-protocol translation removing updates is not a plugin edit.
 func configurationUpdates(body []byte) []string {
+	if !thinking.MayContainConfigurationUpdate(body) {
+		return nil
+	}
 	input := ojson.GetBytesNoCopy(body, "input")
 	if !input.IsArray() {
 		return nil

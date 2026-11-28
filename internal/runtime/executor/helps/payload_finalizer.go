@@ -51,7 +51,12 @@ func NewPayloadFinalizer(cfg *config.Config, executor, model, protocol, root str
 	requestedModel := PayloadRequestedModel(opts, req.Model)
 	requestPath := PayloadRequestPath(opts)
 	headers := opts.Headers.Clone()
-	source := append([]byte(nil), original...)
+	var source []byte
+	// Only default rules read the original document. Keep their snapshot
+	// contract, but do not copy attachments for override/filter-only requests.
+	if HasPayloadDefaults(cfg) {
+		source = append([]byte(nil), original...)
+	}
 	var formatCallback func(string)
 	if opts.Metadata != nil {
 		formatCallback, _ = opts.Metadata[cliproxyexecutor.FinalizedResponseFormatCallbackMetadataKey].(func(string))

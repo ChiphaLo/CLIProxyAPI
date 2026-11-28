@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
@@ -862,6 +863,11 @@ func hashRootWithUser(root canonicalRoot, userJSON string) string {
 	// Stream canonical media values to the hash without assembling a full copy.
 	doc := ojson.NewDoc([]byte(`{"version":null,"format":null,"caller_scope":null}`))
 	set := func(path string, value any) bool {
+		if text, ok := value.(string); ok && len(text) >= 4096 && utf8.ValidString(text) && !strings.ContainsAny(text, "<>&") {
+			// Doc's fast ASCII path does not escape HTML characters, so only
+			// use it when the identity's historical JSON encoding is identical.
+			return doc.Set(path, text) == nil
+		}
 		encoded, err := json.Marshal(value)
 		return err == nil && doc.SetRawBytes(path, encoded) == nil
 	}

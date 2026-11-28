@@ -478,7 +478,7 @@ func convertOpenAIResponsesRequestToOpenAIChatCompletions(modelName string, inpu
 			extraAmbiguous = append(extraAmbiguous, id)
 		}
 		messages = translatorcommon.AlignOpenAIToolCallMessages(messages, extraAmbiguous...)
-		_ = outDoc.SetRawBytes("messages", translatorcommon.JoinRawArray(messages))
+		translatorcommon.SetRawArrayItemsDoc(outDoc, "messages", messages)
 	}
 
 	// Convert tools from responses format to chat completions format.

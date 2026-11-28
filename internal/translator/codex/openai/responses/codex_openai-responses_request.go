@@ -72,10 +72,8 @@ func ConvertOpenAIResponsesRequestToCodex(modelName string, inputRawJSON []byte,
 	// Delete the user field as it is not supported by the Codex upstream.
 	deleteCodexRequestFieldsDoc(get, ensureDoc, "user")
 
-	// Convert role "system" to "developer" in input array to comply with Codex API requirements.
-	inputResult = convertSystemRoleToDeveloperDoc(inputResult, ensureDoc)
+	normalizeCodexHistoryDoc(inputResult, ensureDoc)
 	normalizeCodexBuiltinToolsDoc(rawJSON, ensureDoc)
-	normalizeEmptyFunctionCallArgumentsDoc(inputResult, ensureDoc)
 
 	if doc != nil {
 		return doc.Bytes(), nil
@@ -83,23 +81,22 @@ func ConvertOpenAIResponsesRequestToCodex(modelName string, inputRawJSON []byte,
 	return rawJSON, nil
 }
 
-// normalizeEmptyFunctionCallArgumentsDoc rewrites blank string arguments on
-// history function_call items to "{}". Some Responses clients serialize
-// parameter-less tool calls as an empty string, which strict Codex Responses
-// upstreams reject with "`arguments` must be valid JSON". Only blank strings
-// are touched: non-empty strings (even invalid JSON) pass through unchanged
-// so other errors keep their original shape, and custom_tool_call items use
-// the separate input field and are never affected.
-func normalizeEmptyFunctionCallArgumentsDoc(inputResult ojson.Result, ensureDoc func() *ojson.Doc) {
+// normalizeCodexHistoryDoc edits only the affected slots. A traversal handles
+// system roles and blank function arguments without re-encoding the input array.
+func normalizeCodexHistoryDoc(inputResult ojson.Result, ensureDoc func() *ojson.Doc) {
 	if !inputResult.IsArray() {
 		return
 	}
-	index := -1
-	inputResult.ForEach(func(_, item ojson.Result) bool {
-		index++
-		if item.IsObject() && item.Get("type").String() == "function_call" {
+	inputResult.ForEach(func(index, item ojson.Result) bool {
+		if !item.IsObject() {
+			return true
+		}
+		if item.Get("role").String() == "system" {
+			_ = ensureDoc().Set("input."+strconv.Itoa(int(index.Int()))+".role", "developer")
+		}
+		if item.Get("type").String() == "function_call" {
 			if args := item.Get("arguments"); args.Type == ojson.String && strings.TrimSpace(args.String()) == "" {
-				_ = ensureDoc().Set("input."+strconv.Itoa(index)+".arguments", "{}")
+				_ = ensureDoc().Set("input."+strconv.Itoa(int(index.Int()))+".arguments", "{}")
 			}
 		}
 		return true
@@ -267,53 +264,6 @@ func applyResponsesCompactionCompatibilityDoc(get func(string) ojson.Result, ens
 // accept "system" role in the input array.
 func convertSystemRoleToDeveloper(rawJSON []byte) []byte {
 	return convertSystemRoleToDeveloperWithInput(rawJSON, util.GetGJSONBytesNoCopy(rawJSON, "input"))
-}
-
-func convertSystemRoleToDeveloperDoc(inputResult ojson.Result, ensureDoc func() *ojson.Doc) ojson.Result {
-	if !inputResult.IsArray() {
-		return inputResult
-	}
-
-	inputItems := inputResult.Array()
-	if len(inputItems) == 0 {
-		return inputResult
-	}
-
-	hasSystemRole := false
-	for _, item := range inputItems {
-		if item.IsObject() && item.Get("role").String() == "system" {
-			hasSystemRole = true
-			break
-		}
-	}
-	if !hasSystemRole {
-		return inputResult
-	}
-
-	changed := false
-	rebuiltInput := make([]json.RawMessage, 0, len(inputItems))
-	for _, item := range inputItems {
-		itemRaw := []byte(item.Raw)
-		if item.IsObject() && item.Get("role").String() == "system" {
-			updatedItem, errSetItem := ojson.SetRawBytes(itemRaw, "role", []byte(`"developer"`))
-			if errSetItem != nil {
-				return inputResult
-			}
-			itemRaw = updatedItem
-			changed = true
-		}
-		rebuiltInput = append(rebuiltInput, json.RawMessage(itemRaw))
-	}
-	if !changed {
-		return inputResult
-	}
-
-	inputRaw, errMarshalInput := json.Marshal(rebuiltInput)
-	if errMarshalInput != nil {
-		return inputResult
-	}
-	_ = ensureDoc().SetRawBytes("input", inputRaw)
-	return util.ParseGJSONBytesNoCopy(inputRaw)
 }
 
 func convertSystemRoleToDeveloperWithInput(rawJSON []byte, inputResult ojson.Result) []byte {

@@ -137,10 +137,20 @@ func translateRequestPairWithAPIKeyModelCompatibility(ctx context.Context, heade
 // and the working payload's error for a content part the target cannot
 // represent. A baseline failure alone is ignored.
 func TranslateRequestPairWithAPIKeyModelCompatibilityAndUpdateIntent(ctx context.Context, headers http.Header, cfg *config.Config, from, to sdktranslator.Format, model string, originalPayload, requestPayload []byte, stream, isCompat bool) (original, working []byte, updatesChanged bool, err error) {
+	original, working, updatesChanged, err = TranslateRequestPairReadOnly(ctx, headers, cfg, from, to, model, originalPayload, requestPayload, stream, isCompat)
+	if sameByteSlice(originalPayload, requestPayload) {
+		working = append([]byte(nil), working...)
+	}
+	return original, working, updatesChanged, err
+}
+
+// TranslateRequestPairReadOnly may share the baseline and working slices.
+// Use it only when both are read-only and edits go through ojson.Doc.
+func TranslateRequestPairReadOnly(ctx context.Context, headers http.Header, cfg *config.Config, from, to sdktranslator.Format, model string, originalPayload, requestPayload []byte, stream, isCompat bool) (original, working []byte, updatesChanged bool, err error) {
 	original, updatesChanged, err = TranslateRequestWithAPIKeyModelCompatibilityAndUpdateIntent(ctx, headers, cfg, from, to, model, originalPayload, stream, isCompat)
 	if sameByteSlice(originalPayload, requestPayload) {
 		// A single translation serves both payloads, so its error is the working error.
-		return original, append([]byte(nil), original...), updatesChanged, err
+		return original, original, updatesChanged, err
 	}
 	// Only the working payload is sent upstream, so only its error counts.
 	working, updatesChanged, err = TranslateRequestWithAPIKeyModelCompatibilityAndUpdateIntent(ctx, headers, cfg, from, to, model, requestPayload, stream, isCompat)

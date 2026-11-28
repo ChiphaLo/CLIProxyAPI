@@ -28,16 +28,16 @@ func NormalizeTranslatedClaudeSystemTurnsDoc(doc *ojson.Doc) {
 		return
 	}
 
-	out := make([][]byte, 0, len(messages))
+	out := make([]string, 0, len(messages))
 	for _, message := range messages[:start] {
-		out = append(out, []byte(message.Raw))
+		out = append(out, message.Raw)
 	}
 	var pending []ojson.Result
 	flush := func() {
 		switch len(pending) {
 		case 0:
 		case 1:
-			out = append(out, []byte(pending[0].Raw))
+			out = append(out, pending[0].Raw)
 		default:
 			var blocks [][]byte
 			for _, message := range pending {
@@ -54,7 +54,7 @@ func NormalizeTranslatedClaudeSystemTurnsDoc(doc *ojson.Doc) {
 			}
 			message := ojson.NewDocString(pending[0].Raw)
 			_ = message.SetRawBytes("content", common.JoinRawArray(blocks))
-			out = append(out, message.Bytes())
+			out = append(out, message.String())
 		}
 		pending = pending[:0]
 	}
@@ -66,8 +66,8 @@ func NormalizeTranslatedClaudeSystemTurnsDoc(doc *ojson.Doc) {
 		if message.Get("role").String() == "assistant" {
 			flush()
 		}
-		out = append(out, []byte(message.Raw))
+		out = append(out, message.Raw)
 	}
 	flush()
-	common.SetRawArrayItemsDoc(doc, "messages", out)
+	_ = common.SetRawStringArrayDoc(doc, "messages", out)
 }

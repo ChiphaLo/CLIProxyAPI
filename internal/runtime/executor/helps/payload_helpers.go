@@ -1250,3 +1250,8 @@ func matchModelPattern(pattern, model string) bool {
 	}
 	return pi == len(pattern)
 }
+
+// HasPayloadDefaults reports whether request rules need the original payload.
+func HasPayloadDefaults(cfg *config.Config) bool {
+	return cfg != nil && (len(cfg.Payload.Default) != 0 || len(cfg.Payload.DefaultRaw) != 0)
+}

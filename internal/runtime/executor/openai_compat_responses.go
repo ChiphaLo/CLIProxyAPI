@@ -41,7 +41,7 @@ func (e *OpenAICompatExecutor) prepareNativeResponses(ctx context.Context, req c
 		original = opts.OriginalRequest
 	}
 	model := thinking.ParseSuffix(req.Model).ModelName
-	originalTranslated, body, changed, err := helps.TranslateRequestPairWithAPIKeyModelCompatibilityAndUpdateIntent(ctx, opts.Headers, e.cfg, from, to, model, original, req.Payload, stream, helps.APIKeyModelIsCompat(req))
+	originalTranslated, body, changed, err := helps.TranslateRequestPairReadOnly(ctx, opts.Headers, e.cfg, from, to, model, original, req.Payload, stream, helps.APIKeyModelIsCompat(req))
 	if err != nil {
 		return nil, err
 	}

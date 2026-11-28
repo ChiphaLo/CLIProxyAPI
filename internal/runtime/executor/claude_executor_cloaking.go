@@ -22,6 +22,7 @@ import (
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
+	translatorcommon "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/common"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
 	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 	log "github.com/sirupsen/logrus"
@@ -1202,7 +1203,7 @@ func prependClaudeSystemReminderBlocksToFirstUserMessageDoc(doc *ojson.Doc, bloc
 		if insertAt == len(contentBlocks) {
 			rawBlocks = append(rawBlocks, reminderBlocks...)
 		}
-		return doc.SetRawBytes(contentPath, []byte("["+strings.Join(rawBlocks, ",")+"]")) == nil
+		return translatorcommon.SetRawStringArrayDoc(doc, contentPath, rawBlocks) == nil
 	} else if content.Type == ojson.String {
 		rawBlocks := make([]string, 0, len(blocks)+1)
 		for _, b := range blocks {
@@ -1402,7 +1403,7 @@ func insertClaudeMidConversationSystemBlocksDoc(doc *ojson.Doc, blocks []forward
 	if insertAt == len(messageBlocks) {
 		rawMessages = append(rawMessages, systemMessages...)
 	}
-	return doc.SetRawBytes("messages", []byte("["+strings.Join(rawMessages, ",")+"]")) == nil
+	return translatorcommon.SetRawStringArrayDoc(doc, "messages", rawMessages) == nil
 }
 
 func claudeMessageContentText(content ojson.Result) string {
@@ -2140,7 +2141,7 @@ func injectClaudeCodeCurrentDateInternalDoc(doc *ojson.Doc, date string, isExpli
 		}
 		userBlock := buildTextBlock(content.String(), userCC)
 		newArray := "[" + dateBlock + "," + userBlock + "]"
-		return doc.SetRawBytes(contentPath, []byte(newArray)) == nil
+		return doc.SetRaw(contentPath, newArray) == nil
 	}
 	if !content.IsArray() {
 		return false
@@ -2176,7 +2177,7 @@ func injectClaudeCodeCurrentDateInternalDoc(doc *ojson.Doc, date string, isExpli
 	rawBlocks = append(rawBlocks, "")
 	copy(rawBlocks[insertAt+1:], rawBlocks[insertAt:])
 	rawBlocks[insertAt] = dateBlock
-	return doc.SetRawBytes(contentPath, []byte("["+strings.Join(rawBlocks, ",")+"]")) == nil
+	return translatorcommon.SetRawStringArrayDoc(doc, contentPath, rawBlocks) == nil
 }
 
 // claudeCodeContextManagement is the context_management object Claude Code
@@ -3344,8 +3345,22 @@ func (s *claudeStreamDocScanner) Write(p []byte) (int, error) {
 		switch s.tok {
 		case claudeScanTokString:
 			if s.strEsc == 0 && (s.strTarget == claudeStrIgnore || (s.strTarget == claudeStrCheckNonSpace && s.strHasNonSpace)) {
-				for i < len(p) && p[i] != '"' && p[i] != '\\' {
-					i++
+				// Use bounded SIMD searches: looking for the closing quote
+				// across the whole remainder at each escape is quadratic.
+				for i < len(p) {
+					window := p[i:min(i+512, len(p))]
+					quote := bytes.IndexByte(window, '"')
+					if quote >= 0 {
+						window = window[:quote]
+					}
+					if escape := bytes.IndexByte(window, '\\'); escape >= 0 {
+						i += escape
+						break
+					}
+					i += len(window)
+					if quote >= 0 {
+						break
+					}
 				}
 				if i >= len(p) {
 					break

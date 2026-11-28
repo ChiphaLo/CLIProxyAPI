@@ -726,3 +726,21 @@ func TestClaudeCloakedColdStartToolContinuationUsesDeterministicPromptID(t *test
 		t.Fatalf("cold start tool continuation prompt IDs differ between failure and retry: %q != %q", p1, p2)
 	}
 }
+
+func TestClaudeCacheScannerSkipsLargeEscapedValues(t *testing.T) {
+	doc := ojson.NewDocString(`{"messages":[{"role":"user","content":[{"type":"image","source":{}},{"type":"text","text":"actual","cache_control":{"type":"ephemeral","ttl":"1h"}}]},{"role":"assistant","content":"answer"}]}`)
+	// Keep both long unescaped runs and escaped quotes crossing scan windows.
+	value := strings.Repeat(strings.Repeat("A", 511)+"\"\\\n", 24)
+	if err := doc.Set("messages.0.content.0.source.data", value); err != nil {
+		t.Fatal(err)
+	}
+	var scan claudeStreamDocScanner
+	scan.scan(doc, true, false)
+	if scan.err != nil || scan.firstUserIdx != 0 || scan.lastEligibleIndex != 1 {
+		t.Fatalf("unexpected scan: first=%d last eligible=%d error=%v", scan.firstUserIdx, scan.lastEligibleIndex, scan.err)
+	}
+	got := collectClaudeCacheControlPathsDoc(doc)
+	if len(got) != 1 || got[0] != "messages.0.content.1" {
+		t.Fatalf("wrong cache paths after large string: %v", got)
+	}
+}

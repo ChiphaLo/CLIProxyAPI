@@ -110,3 +110,15 @@ func TestInvokeProviderApplierOnDocPreservesInPlaceMutation(t *testing.T) {
 		t.Fatalf("doc.Get(effort) = %q, want max", got)
 	}
 }
+
+func TestConfigurationUpdateFastRejectAllowsEscapedDiscriminators(t *testing.T) {
+	payload := []byte(`{"input":[{"\u0074ype":"configuration\u005fupdate","reasoning":{"effort":"high"}}]}`)
+	cfg := extractConfigurationUpdateConfig(payload)
+	if cfg.Mode != ModeLevel || cfg.Level != "high" {
+		t.Fatalf("escaped update lost: %+v", cfg)
+	}
+	doc := ojson.NewDoc(payload)
+	if got := extractConfigurationUpdateConfigDoc(doc, true); got != cfg {
+		t.Fatalf("Doc update differs: %+v != %+v", got, cfg)
+	}
+}

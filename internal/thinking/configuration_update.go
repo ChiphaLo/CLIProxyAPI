@@ -1,6 +1,7 @@
 package thinking
 
 import (
+	"bytes"
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
@@ -10,9 +11,16 @@ func isResponsesFormat(format string) bool {
 	return format == "codex" || format == "openai-response"
 }
 
+// MayContainConfigurationUpdate cheaply rules out history scanning. A Unicode
+// escape can spell any byte of the ASCII marker, so escaped input still takes
+// the regular parsed path.
+func MayContainConfigurationUpdate(body []byte) bool {
+	return bytes.Contains(body, []byte("configuration_update")) || bytes.Contains(body, []byte(`\u`))
+}
+
 // extractConfigurationUpdateConfig returns the last nonempty Responses effort update.
 func extractConfigurationUpdateConfig(body []byte) ThinkingConfig {
-	if len(body) == 0 || !ojson.ValidBytes(body) {
+	if !MayContainConfigurationUpdate(body) || !ojson.ValidBytes(body) {
 		return ThinkingConfig{}
 	}
 	return extractConfigurationUpdateConfigFromInput(ojson.GetBytesNoCopy(body, "input"))
@@ -26,7 +34,7 @@ func extractConfigurationUpdateConfigDoc(doc *ojson.Doc, docValid bool) Thinking
 }
 
 func extractConfigurationUpdateConfigFromInput(input ojson.Result) ThinkingConfig {
-	if !input.IsArray() {
+	if !input.IsArray() || (!strings.Contains(input.Raw, "configuration_update") && !strings.Contains(input.Raw, `\u`)) {
 		return ThinkingConfig{}
 	}
 
