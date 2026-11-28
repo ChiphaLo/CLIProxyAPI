@@ -3,14 +3,13 @@ package session
 
 import (
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"regexp"
-	"strconv"
 	"strings"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
@@ -857,48 +856,119 @@ func normalizeJSONValue(value any) any {
 }
 
 func hashRoot(root canonicalRoot) string {
-	return hashRootWithUser(root, "")
+	return hashRootWithUser(root, nil)
 }
-func hashRootWithUser(root canonicalRoot, userJSON string) string {
-	// Stream canonical media values to the hash without assembling a full copy.
-	doc := ojson.NewDoc([]byte(`{"version":null,"format":null,"caller_scope":null}`))
-	set := func(path string, value any) bool {
-		if text, ok := value.(string); ok && len(text) >= 4096 && utf8.ValidString(text) && !strings.ContainsAny(text, "<>&") {
-			// Doc's fast ASCII path does not escape HTML characters, so only
-			// use it when the identity's historical JSON encoding is identical.
-			return doc.Set(path, text) == nil
+
+// canonicalUserWire encodes the legacy JSON representation as immutable spans.
+// Large ASCII attachments keep their original storage; unusual strings still
+// use the legacy encoding of the canonical structs.
+func canonicalUserWire(parts []canonicalPart) []string {
+	wire := make([]string, 0, len(parts)*4+2)
+	wire = append(wire, "[")
+	for i, part := range parts {
+		if i != 0 {
+			wire = append(wire, ",")
 		}
-		encoded, err := json.Marshal(value)
-		return err == nil && doc.SetRawBytes(path, encoded) == nil
-	}
-	if !set("version", root.Version) || !set("format", root.Format) || !set("caller_scope", root.CallerScope) {
-		return ""
-	}
-	if len(root.Instructions) > 0 && !set("instructions", root.Instructions) {
-		return ""
-	}
-	if userJSON != "" {
-		if err := doc.SetRaw("user", userJSON); err != nil {
-			return ""
-		}
-	} else if len(root.User) > 0 {
-		if err := doc.SetRaw("user", "[]"); err != nil {
-			return ""
-		}
-		for i, part := range root.User {
-			path := "user." + strconv.Itoa(i) + "."
-			if !set(path+"kind", part.Kind) || (part.MIME != "" && !set(path+"mime", part.MIME)) || !set(path+"value", part.Value) {
-				return ""
+		if len(part.Value) >= 4096 && plainCanonicalJSONString(part.Value) {
+			value := part.Value
+			part.Value = ""
+			raw := encodeCanonicalStruct(part)
+			if raw == "" {
+				return nil
 			}
+			wire = append(wire, raw[:len(raw)-2], value, `"}`)
+		} else {
+			raw := encodeCanonicalStruct(part)
+			if raw == "" {
+				return nil
+			}
+			wire = append(wire, raw)
 		}
 	}
-	if root.Resource != "" && !set("resource", root.Resource) {
+	return append(wire, "]")
+}
+
+// Canonical structs use the document encoder's struct path, retaining the
+// field order, omit-empty rules and escaping of the historical digest.
+func encodeCanonicalStruct(value any) string {
+	doc := ojson.NewDocString(`{"value":null}`)
+	if err := doc.Set("value", value); err != nil {
+		return ""
+	}
+	return doc.Get("value").Raw
+}
+
+// plainCanonicalJSONString accepts only ASCII characters that encoding/json
+// emits literally. Test eight bytes at a time so the common base64 path is
+// linear and avoids building a second multi-megabyte string.
+func plainCanonicalJSONString(s string) bool {
+	const ones = uint64(0x0101010101010101)
+	const high = ones * 0x80
+	hasByte := func(word uint64, b byte) bool {
+		x := word ^ (ones * uint64(b))
+		return (x-ones)&^x&high != 0
+	}
+	for len(s) >= 8 {
+		word := binary.LittleEndian.Uint64([]byte(s[:8]))
+		if (word|(word-ones*0x20))&high != 0 || hasByte(word, '"') || hasByte(word, '\\') ||
+			hasByte(word, '<') || hasByte(word, '>') || hasByte(word, '&') {
+			return false
+		}
+		s = s[8:]
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c < 0x20 || c >= 0x80 || c == '"' || c == '\\' || c == '<' || c == '>' || c == '&' {
+			return false
+		}
+	}
+	return true
+}
+
+func hashRootWithUser(root canonicalRoot, user []string) string {
+	if user == nil && len(root.User) > 0 {
+		user = canonicalUserWire(root.User)
+		if user == nil {
+			return ""
+		}
+	}
+	resource := root.Resource
+	root.Resource, root.User = "", nil
+	head := encodeCanonicalStruct(root)
+	if head == "" {
 		return ""
 	}
 	hash := sha256.New()
-	if _, err := doc.WriteTo(hash); err != nil {
-		return ""
+	_, _ = hash.Write([]byte(head[:len(head)-1]))
+	if user != nil {
+		_, _ = hash.Write([]byte(`,"user":`))
+		var scratch []byte
+		for _, part := range user {
+			if len(part) <= 4096 {
+				_, _ = hash.Write([]byte(part))
+				continue
+			}
+			if scratch == nil {
+				scratch = make([]byte, 32<<10)
+			}
+			for len(part) != 0 {
+				n := copy(scratch, part)
+				_, _ = hash.Write(scratch[:n])
+				part = part[n:]
+			}
+		}
 	}
+	if resource != "" {
+		// A named string selects the same legacy encoding as the struct fields.
+		type canonicalResource string
+		suffix := encodeCanonicalStruct(canonicalResource(resource))
+		if suffix == "" {
+			return ""
+		}
+		_, _ = hash.Write([]byte(`,"resource":`))
+		_, _ = hash.Write([]byte(suffix))
+	}
+	_, _ = hash.Write([]byte("}"))
 	return identityPrefix + hex.EncodeToString(hash.Sum(nil))
 }
 

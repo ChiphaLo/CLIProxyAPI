@@ -1,21 +1,24 @@
 package thinking
 
 import (
-	"bytes"
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
 )
 
 func isResponsesFormat(format string) bool {
 	return format == "codex" || format == "openai-response"
 }
 
-// MayContainConfigurationUpdate cheaply rules out history scanning. A Unicode
-// escape can spell any byte of the ASCII marker, so escaped input still takes
-// the regular parsed path.
+// MayContainConfigurationUpdate cheaply rules out history scanning. An ASCII
+// character in the discriminator can also be encoded as a \u00xx escape.
 func MayContainConfigurationUpdate(body []byte) bool {
-	return bytes.Contains(body, []byte("configuration_update")) || bytes.Contains(body, []byte(`\u`))
+	return util.MayContainLowercaseJSONMarker(body, `"configuration_update"`)
+}
+
+func inputMayContainConfigurationUpdate(input ojson.Result) bool {
+	return input.IsArray() && util.MayContainLowercaseJSONMarkerString(input.Raw, `"configuration_update"`)
 }
 
 // extractConfigurationUpdateConfig returns the last nonempty Responses effort update.
@@ -34,7 +37,7 @@ func extractConfigurationUpdateConfigDoc(doc *ojson.Doc, docValid bool) Thinking
 }
 
 func extractConfigurationUpdateConfigFromInput(input ojson.Result) ThinkingConfig {
-	if !input.IsArray() || (!strings.Contains(input.Raw, "configuration_update") && !strings.Contains(input.Raw, `\u`)) {
+	if !inputMayContainConfigurationUpdate(input) {
 		return ThinkingConfig{}
 	}
 
@@ -73,7 +76,7 @@ func extractConfigurationUpdateConfigFromInput(input ojson.Result) ThinkingConfi
 // item is returned unchanged, and the top-level effort is only touched when
 // an update carries a usable effort.
 func CollapseConfigurationUpdates(body []byte, keepTopLevelEffort ...bool) []byte {
-	if len(body) == 0 || !ojson.ValidBytes(body) {
+	if !MayContainConfigurationUpdate(body) || !ojson.ValidBytes(body) {
 		return body
 	}
 	doc := ojson.NewDoc(body)
@@ -119,7 +122,7 @@ func StripConfigurationUpdatesDoc(doc *ojson.Doc) {
 // stripConfigurationUpdates removes unsupported Responses input items without
 // modifying other input items or introducing an input field.
 func stripConfigurationUpdates(body []byte) []byte {
-	if len(body) == 0 || !ojson.ValidBytes(body) {
+	if !MayContainConfigurationUpdate(body) || !ojson.ValidBytes(body) {
 		return body
 	}
 	doc := ojson.NewDoc(body)
@@ -134,7 +137,7 @@ func stripConfigurationUpdatesDoc(doc *ojson.Doc, docValid bool) bool {
 		return false
 	}
 	input := doc.Get("input")
-	if !input.IsArray() {
+	if !inputMayContainConfigurationUpdate(input) {
 		return false
 	}
 

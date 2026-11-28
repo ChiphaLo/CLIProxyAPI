@@ -47,9 +47,8 @@ func translatedRequestSummaryConfig(body, currentSourcePayload, originalSourcePa
 	}
 
 	currentSummary := thinking.ExtractTranslatedSummaryConfig(currentSourcePayload, fromFormat, toFormat)
-	originalSummary := thinking.ExtractTranslatedSummaryConfig(originalSourcePayload, fromFormat, toFormat)
 	if currentSummary.Mode == thinking.SummaryUnspecified {
-		return originalSummary
+		return fallbackTranslatedSummary(currentSourcePayload, originalSourcePayload, fromFormat, toFormat)
 	}
 
 	from := sdktranslator.FromString(fromFormat)
@@ -92,9 +91,8 @@ func translatedRequestSummaryConfigDoc(doc *ojson.Doc, currentSourcePayload, ori
 	}
 
 	currentSummary := thinking.ExtractTranslatedSummaryConfig(currentSourcePayload, fromFormat, toFormat)
-	originalSummary := thinking.ExtractTranslatedSummaryConfig(originalSourcePayload, fromFormat, toFormat)
 	if currentSummary.Mode == thinking.SummaryUnspecified {
-		return originalSummary
+		return fallbackTranslatedSummary(currentSourcePayload, originalSourcePayload, fromFormat, toFormat)
 	}
 
 	from := sdktranslator.FromString(fromFormat)
@@ -108,4 +106,11 @@ func translatedRequestSummaryConfigDoc(doc *ojson.Doc, currentSourcePayload, ori
 	}
 
 	return currentSummary
+}
+
+func fallbackTranslatedSummary(current, original []byte, fromFormat, toFormat string) thinking.SummaryConfig {
+	if len(original) == 0 || (len(current) == len(original) && &current[0] == &original[0]) {
+		return thinking.SummaryConfig{}
+	}
+	return thinking.ExtractTranslatedSummaryConfig(original, fromFormat, toFormat)
 }

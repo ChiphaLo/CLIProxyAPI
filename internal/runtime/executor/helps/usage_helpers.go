@@ -375,7 +375,7 @@ func (r *UsageReporter) SetTranslatedReasoningEffort(payload []byte, format stri
 }
 
 func extractEffectiveServiceTier(payload []byte) string {
-	if len(payload) == 0 || !ojson.ValidBytes(payload) {
+	if !util.MayContainLowercaseJSONMarker(payload, `"service_tier"`) || !ojson.ValidBytes(payload) {
 		return ""
 	}
 	get := util.IndexRootFields(util.ParseGJSONBytesNoCopy(payload))

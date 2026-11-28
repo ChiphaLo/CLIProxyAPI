@@ -34,7 +34,20 @@ type SummaryConfig struct {
 func ExtractSummaryConfig(body []byte, format string) SummaryConfig {
 	normalized := strings.ToLower(strings.TrimSpace(format))
 	// Check the format first so unsupported targets skip whole-body validation.
-	if !summaryFormatSupported(normalized) || len(body) == 0 || !ojson.ValidBytes(body) {
+	if !summaryFormatSupported(normalized) || len(body) == 0 {
+		return SummaryConfig{}
+	}
+	switch normalized {
+	case "codex", "openai-response":
+		if !util.MayContainLowercaseJSONMarker(body, `"reasoning"`) {
+			return SummaryConfig{}
+		}
+	case "claude":
+		if !util.MayContainLowercaseJSONMarker(body, `"display"`) {
+			return SummaryConfig{}
+		}
+	}
+	if !ojson.ValidBytes(body) {
 		return SummaryConfig{}
 	}
 	return extractSummaryConfigFromGetter(util.IndexRootFields(util.ParseGJSONBytesNoCopy(body)), normalized)
@@ -367,8 +380,14 @@ func applySummaryConfigForProviderDoc(doc *ojson.Doc, docValid bool, format, mod
 		}
 	case "openai-response", "codex":
 		if enabled {
-			if doc.Set("reasoning.summary", normalizedSummaryDetail(config.Detail)) == nil {
-				modified = true
+			detail := normalizedSummaryDetail(config.Detail)
+			reasoning := doc.Get("reasoning")
+			// Avoid materializing the entire request when the target already
+			// carries the exact canonical JSON value.
+			if reasoning.Get("summary").Raw != `"`+detail+`"` {
+				if doc.Set("reasoning.summary", detail) == nil {
+					modified = true
+				}
 			}
 			if doc.Get("reasoning.generate_summary").Exists() && doc.Delete("reasoning.generate_summary") == nil {
 				modified = true

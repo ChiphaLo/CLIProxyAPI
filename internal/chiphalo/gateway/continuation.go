@@ -85,29 +85,38 @@ func (s *ConversationStore) put(key conversationKey, input []byte, authID string
 	s.bytes += len(input)
 }
 
-// strictContinuationFields rejects duplicate top-level names, comparing the
+// continuationFields rejects duplicate top-level names, comparing the
 // decoded spelling so escaped-equivalent keys collide. body must already be
-// valid JSON; members are walked without copying.
-func strictContinuationFields(body []byte) error {
+// valid JSON; members are walked without copying, including previous_response_id.
+func continuationFields(body []byte) (ojson.Result, error) {
 	root := util.ParseGJSONBytesNoCopy(body)
 	if !root.IsObject() {
-		return fmt.Errorf("request body must be a JSON object")
+		return ojson.Result{}, fmt.Errorf("request body must be a JSON object")
 	}
 	seen := make(map[string]struct{}, 32)
 	duplicate := false
-	root.ForEach(func(key, _ ojson.Result) bool {
+	var previous ojson.Result
+	root.ForEach(func(key, value ojson.Result) bool {
 		name := key.String()
 		if _, exists := seen[name]; exists {
 			duplicate = true
 			return false
 		}
 		seen[name] = struct{}{}
+		if name == "previous_response_id" {
+			previous = value
+		}
 		return true
 	})
 	if duplicate {
-		return fmt.Errorf("duplicate request field")
+		return ojson.Result{}, fmt.Errorf("duplicate request field")
 	}
-	return nil
+	return previous, nil
+}
+
+func strictContinuationFields(body []byte) error {
+	_, err := continuationFields(body)
+	return err
 }
 
 func inputArray(v ojson.Result) ([]json.RawMessage, error) {
@@ -127,10 +136,14 @@ func inputArray(v ojson.Result) ([]json.RawMessage, error) {
 }
 
 func (s *ConversationStore) prepare(body []byte, key conversationKey, pinned string) ([]byte, string, error) {
-	if err := strictContinuationFields(body); err != nil {
+	prev, err := continuationFields(body)
+	if err != nil {
 		return nil, "", err
 	}
-	prev := ojson.GetBytes(body, "previous_response_id")
+	return s.prepareWithPrevious(body, key, pinned, prev)
+}
+
+func (s *ConversationStore) prepareWithPrevious(body []byte, key conversationKey, pinned string, prev ojson.Result) ([]byte, string, error) {
 	if !prev.Exists() || prev.Type == ojson.Null {
 		return body, pinned, nil
 	}

@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
 )
 
 // ClaudeEffortDirective returns the effort of the last Claude mid-conversation
@@ -16,7 +17,7 @@ import (
 // directives keep the top-level output_config.effort fixed for prompt caching,
 // which makes that value a placeholder rather than the requested effort.
 func ClaudeEffortDirective(body []byte) string {
-	if len(body) == 0 || !ojson.ValidBytes(body) {
+	if !util.MayContainLowercaseJSONMarker(body, `"output_config"`) || !ojson.ValidBytes(body) {
 		return ""
 	}
 	switch strings.ToLower(strings.TrimSpace(ojson.GetBytesNoCopy(body, "thinking.type").String())) {
@@ -24,7 +25,7 @@ func ClaudeEffortDirective(body []byte) string {
 		return ""
 	}
 	messages := ojson.GetBytesNoCopy(body, "messages")
-	if !messages.IsArray() {
+	if !messages.IsArray() || !util.MayContainLowercaseJSONMarkerString(messages.Raw, `"output_config"`) {
 		return ""
 	}
 	var effort string

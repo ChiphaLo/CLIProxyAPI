@@ -47,6 +47,9 @@ func NormalizeResponsesTools(raw []byte) ([]byte, error) {
 	if current.Exists() && !current.IsArray() {
 		return nil, fmt.Errorf("tools must be an array")
 	}
+	if !util.MayContainLowercaseJSONMarkerString(input.Raw, `"additional_tools"`) {
+		return raw, nil
+	}
 	trusted, sawAdditional := false, false
 	var snapshots []string
 	retained := make([]string, 0, 64)

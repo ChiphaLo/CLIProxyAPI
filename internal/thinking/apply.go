@@ -287,14 +287,23 @@ func applyThinkingDocCore(doc *ojson.Doc, docValid bool, sourceBody []byte, mode
 	// Resolve source intent before stripping unsupported target input items.
 	updatesChanged := len(normalizedUpdatesChanged) > 0 && normalizedUpdatesChanged[0]
 	var sourceConfig ThinkingConfig
+	var useSourcePayload bool
 	if isResponsesFormat(fromFormat) {
 		if !updatesChanged || providerFormat == "codex" || providerFormat == "xai" {
 			if !updatesChanged && len(sourceBody) > 0 {
-				sourceConfig = extractCodexUsageConfig(sourceBody)
+				useSourcePayload = true
 			} else {
 				sourceConfig = extractCodexUsageConfigDoc(doc, docValid)
 			}
 		}
+	}
+	readSourceConfig := func() ThinkingConfig {
+		// Immutable source bytes can be read lazily. Target-document directives,
+		// in contrast, must be read before unsupported items are stripped.
+		if useSourcePayload {
+			return extractCodexUsageConfig(sourceBody)
+		}
+		return sourceConfig
 	}
 	responseTarget := providerFormat == "codex" || providerFormat == "xai"
 	supportsUpdates := modelInfo != nil && modelInfo.SupportConfigurationUpdate
@@ -349,7 +358,7 @@ func applyThinkingDocCore(doc *ojson.Doc, docValid bool, sourceBody []byte, mode
 		return modified, nil
 	}
 	if IsUserDefinedModel(modelInfo) || (isPluginApplier && modelInfo.Thinking == nil) {
-		userMod, errUser := applyUserDefinedModelDoc(doc, docValid, modelInfo, fromFormat, providerFormat, providerKey, suffixResult, sourceConfig, nativeResponses, summaryConfig)
+		userMod, errUser := applyUserDefinedModelDoc(doc, docValid, modelInfo, fromFormat, providerFormat, providerKey, suffixResult, readSourceConfig(), nativeResponses, summaryConfig)
 		return modified || userMod, errUser
 	}
 	if modelInfo.Thinking == nil {
@@ -392,7 +401,7 @@ func applyThinkingDocCore(doc *ojson.Doc, docValid bool, sourceBody []byte, mode
 			"level":    config.Level,
 		}).Debug("thinking: config from model suffix |")
 	} else {
-		config = sourceConfig
+		config = readSourceConfig()
 		if !hasThinkingConfig(config) && !updatesChanged && modelInfoResolved && len(sourceBody) > 0 {
 			config = extractSourceThinkingConfig(sourceBody, fromFormat)
 		}
@@ -731,20 +740,18 @@ func hasThinkingConfig(config ThinkingConfig) bool {
 // canonical reasoning_effort label for usage logging.
 func ExtractReasoningEffort(body []byte, provider, model string) string {
 	provider = strings.ToLower(strings.TrimSpace(provider))
-	if isResponsesFormat(provider) {
-		if effort := reasoningEffortFromConfig(extractConfigurationUpdateConfig(body)); effort != "" {
-			return effort
-		}
-	}
 	if effort := reasoningEffortFromSuffix(ParseSuffix(model)); effort != "" {
+		if isResponsesFormat(provider) {
+			if update := reasoningEffortFromConfig(extractConfigurationUpdateConfig(body)); update != "" {
+				return update
+			}
+		}
 		return effort
 	}
 
 	config := extractThinkingConfigForUsage(body, provider)
 	if !hasThinkingConfig(config) {
 		switch provider {
-		case "openai-response":
-			config = extractCodexUsageConfig(body)
 		case "openai":
 			config = extractCodexUsageConfig(body)
 		}
@@ -759,11 +766,13 @@ func ExtractTranslatedReasoningEffort(body []byte, provider string) string {
 	config := extractThinkingConfigForUsage(body, provider)
 	if !hasThinkingConfig(config) {
 		switch provider {
-		case "openai", "openai-response":
+		case "openai":
 			config = extractCodexUsageConfig(body)
 			if !hasThinkingConfig(config) {
 				config = extractOpenAIConfig(body)
 			}
+		case "openai-response":
+			config = extractOpenAIConfig(body)
 		}
 	}
 	return reasoningEffortFromConfig(config)

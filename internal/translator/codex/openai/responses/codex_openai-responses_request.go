@@ -1,7 +1,6 @@
 package responses
 
 import (
-	"bytes"
 	"encoding/json"
 	"strconv"
 	"strings"
@@ -156,7 +155,7 @@ func deleteCodexRequestFieldsDoc(get func(string) ojson.Result, ensureDoc func()
 // {"error":{"message":"prompt_cache_breakpoint is not supported on this model", ...}}.
 // The top-level prompt_cache_options strip above does not cover these nested cases.
 func stripCodexResponsesCacheBreakpointsDoc(rawJSON []byte, input ojson.Result, ensureDoc func() *ojson.Doc) ojson.Result {
-	if !bytes.Contains(rawJSON, []byte(`"prompt_cache_breakpoint"`)) {
+	if !util.ContainsQuotedJSONMarker(rawJSON, `"prompt_cache_breakpoint"`) {
 		return input
 	}
 	if !input.IsArray() {

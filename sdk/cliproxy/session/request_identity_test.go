@@ -72,7 +72,7 @@ func TestCanonicalUserCacheIsLimitedToNativeClaudeForwarding(t *testing.T) {
 	for _, model := range []string{"gpt-6.1-sol", "deepseek-v4.1-flash", "claude-opus-5-5", "claude/claude-opus-5-5"} {
 		_, opts := Enrich(coreexecutor.Request{Model: model, Payload: body}, coreexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse})
 		identity := requestIdentity(body, opts.Metadata)
-		if identity == nil || (len(identity.userJSON) > 0) != strings.Contains(model, "claude-") {
+		if identity == nil || (identity.userWire != nil) != strings.Contains(model, "claude-") {
 			t.Fatalf("unexpected canonical media cache for %s", model)
 		}
 		if DerivedID(opts.Metadata) != DeriveID(sdktranslator.FormatOpenAIResponse, body, "") {
@@ -142,6 +142,23 @@ func TestCanonicalRootDigestPreservesLargeStringEncoding(t *testing.T) {
 		want := identityPrefix + hex.EncodeToString(digest[:])
 		if got := hashRoot(root); got != want {
 			t.Fatalf("identity changed for suffix %q: %s != %s", suffix, got, want)
+		}
+	}
+}
+
+func TestCanonicalUserWireMatchesJSONForEveryByte(t *testing.T) {
+	for value := 0; value < 256; value++ {
+		for _, offset := range []int{0, 3, 7, 4097} {
+			text := strings.Repeat("A", 4098)
+			text = text[:offset] + string([]byte{byte(value)}) + text[offset+1:]
+			parts := []canonicalPart{{Kind: "text", Value: text}, {Kind: "file", MIME: "application/pdf", Value: "AB+/="}}
+			want, err := json.Marshal(parts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Join(canonicalUserWire(parts), ""); got != string(want) {
+				t.Fatalf("canonical encoding mismatch for byte %#02x at offset %d", value, offset)
+			}
 		}
 	}
 }

@@ -1,7 +1,6 @@
 package session
 
 import (
-	"encoding/json"
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
@@ -17,7 +16,7 @@ type RequestIdentity struct {
 	payload   []byte
 	root      sessionObject
 	firstUser string
-	userJSON  string
+	userWire  []string
 }
 
 func requestIdentity(payload []byte, metadata map[string]any) *RequestIdentity {
@@ -42,17 +41,12 @@ func (identity *RequestIdentity) derive(format sdktranslator.Format, scope strin
 	}
 	root.CallerScope = strings.TrimSpace(scope)
 	identity.firstUser = first
-	// Only internal identity forwarding needs a reusable canonical user JSON.
-	// Other routes stream canonical parts directly to the identity hash.
-	identity.userJSON = ""
+	// Only internal identity forwarding needs to retain the encoded user array.
+	identity.userWire = nil
 	if cacheUser {
-		if raw, err := json.Marshal(root.User); err == nil {
-			// Marshal returns private immutable bytes. Borrow their JSON string
-			// so repeated Doc.SetRaw calls do not copy the canonical media.
-			identity.userJSON = util.ParseGJSONBytesNoCopy(raw).Raw
-		}
+		identity.userWire = canonicalUserWire(root.User)
 	}
-	return hashRootWithUser(root, identity.userJSON)
+	return hashRootWithUser(root, identity.userWire)
 }
 
 // ForwardDerivedID preserves the destination's caller namespace and the final
@@ -61,7 +55,7 @@ func ForwardDerivedID(payload []byte, format sdktranslator.Format, scope string,
 	identity, _ := metadata[requestIdentityMetadataKey].(*RequestIdentity)
 	var reuse *RequestIdentity
 	var first string
-	if identity != nil && identity.userJSON != "" {
+	if identity != nil && identity.userWire != nil {
 		reuse, first = identity, identity.firstUser
 	}
 	indexed := newSessionObject(util.ParseGJSONBytesNoCopy(payload))
@@ -76,13 +70,13 @@ func ForwardDerivedID(payload []byte, format sdktranslator.Format, scope string,
 	if !ok {
 		return DeriveID(format, payload, scope)
 	}
-	reused := identity != nil && identity.userJSON != "" && selected == identity.firstUser
+	reused := reuse != nil && selected == reuse.firstUser
 	if len(root.User) == 0 && !reused {
 		return ""
 	}
 	root.CallerScope = strings.TrimSpace(scope)
 	if reused {
-		return hashRootWithUser(root, identity.userJSON)
+		return hashRootWithUser(root, reuse.userWire)
 	}
 	return hashRoot(root)
 }

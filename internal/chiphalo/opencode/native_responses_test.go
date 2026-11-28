@@ -7,6 +7,16 @@ import (
 	"github.com/MoeForge/moego/ojson"
 )
 
+func TestNativeFinalValidationStillRejectsEscapedDiscoveryRecord(t *testing.T) {
+	_, b, err := PrepareNativeResponses([]byte(`{"input":"test"}`), nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.BindFinal([]byte(`{"input":[{"type":"additional\u005ftools","tools":[]}]}`)); err == nil {
+		t.Fatal("escaped discovery record bypassed final validation")
+	}
+}
+
 func TestNativeResponsesRetiredToolHistory(t *testing.T) {
 	for _, kind := range []string{"function_call", "custom_tool_call"} {
 		t.Run(kind, func(t *testing.T) {

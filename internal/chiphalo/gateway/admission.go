@@ -66,7 +66,8 @@ func AdmissionWithOptions(options AdmissionOptions) gin.HandlerFunc {
 			return
 		}
 		urlModel, nativeAction, native := nativegemini.Parse(c.Request.Method, c.Request.URL.Path)
-		if c.Request.Method != http.MethodPost || (!native && !strings.HasSuffix(c.Request.URL.Path, "/responses") && !strings.HasSuffix(c.Request.URL.Path, "/chat/completions")) {
+		responses := strings.HasSuffix(c.Request.URL.Path, "/responses")
+		if c.Request.Method != http.MethodPost || (!native && !responses && !strings.HasSuffix(c.Request.URL.Path, "/chat/completions")) {
 			c.Next()
 			return
 		}
@@ -100,8 +101,14 @@ func AdmissionWithOptions(options AdmissionOptions) gin.HandlerFunc {
 			return
 		}
 		model := urlModel
+		var fields responseAdmissionFields
+		var inspectedBody []byte
 		if native {
 			err = validateGeminiBody(body, urlModel, nativeAction)
+		} else if responses {
+			fields = inspectResponseAdmission(body)
+			model, err = checkedRequestModel(fields.model, fields.ambiguousModel)
+			inspectedBody = body
 		} else {
 			model, err = requestModel(body)
 		}
@@ -109,7 +116,7 @@ func AdmissionWithOptions(options AdmissionOptions) gin.HandlerFunc {
 			abort(c, http.StatusBadRequest, "request requires one unambiguous string model")
 			return
 		}
-		if strings.HasSuffix(c.Request.URL.Path, "/responses") {
+		if responses && (native || strings.HasPrefix(model, "opencode/")) {
 			body, err = compat.NormalizeOpenCodeTools(body)
 			if err != nil {
 				// Errors contain schema metadata, never the request text or credentials.
@@ -156,8 +163,18 @@ func AdmissionWithOptions(options AdmissionOptions) gin.HandlerFunc {
 		var continuation *continuationWriter
 		credentialHash := sha256.Sum256([]byte(c.Request.Header.Get("Authorization")))
 		conversationID := conversationKey{Key: publicKeyID + ":" + hex.EncodeToString(credentialHash[:]), Model: model, Path: c.Request.URL.Path}
-		if strings.HasSuffix(c.Request.URL.Path, "/responses") {
-			body, pinnedAuthID, err = options.Continuations.prepare(body, conversationID, pinnedAuthID)
+		if responses {
+			if len(body) != 0 && len(body) == len(inspectedBody) && &body[0] == &inspectedBody[0] {
+				// Duplicate-field rejection retains its original timing/status.
+				// Any rewrite invalidates these offsets and must re-index.
+				if fields.duplicate {
+					err = errors.New("duplicate request field")
+				} else {
+					body, pinnedAuthID, err = options.Continuations.prepareWithPrevious(body, conversationID, pinnedAuthID, fields.previous)
+				}
+			} else {
+				body, pinnedAuthID, err = options.Continuations.prepare(body, conversationID, pinnedAuthID)
+			}
 			if err != nil {
 				abort(c, http.StatusConflict, err.Error())
 				return
@@ -204,11 +221,39 @@ func AdmissionWithOptions(options AdmissionOptions) gin.HandlerFunc {
 	}
 }
 
+type responseAdmissionFields struct {
+	model          ojson.Result
+	previous       ojson.Result
+	ambiguousModel bool
+	duplicate      bool
+}
+
+func inspectResponseAdmission(body []byte) responseAdmissionFields {
+	var fields responseAdmissionFields
+	seen := make(map[string]struct{}, 32)
+	util.ParseGJSONBytesNoCopy(body).ForEach(func(key, value ojson.Result) bool {
+		name := key.String()
+		_, duplicate := seen[name]
+		fields.duplicate = fields.duplicate || duplicate
+		seen[name] = struct{}{}
+		switch name {
+		case "model":
+			fields.ambiguousModel = fields.ambiguousModel || duplicate || value.Type != ojson.String
+			fields.model = value
+		case "previous_response_id":
+			fields.previous = value
+		}
+		return true
+	})
+	return fields
+}
+
 // Different JSON readers must not route/account for different occurrences of
 // model. Reject duplicates, including escaped-equivalent top-level key names.
 // body must already be a valid JSON object; members are walked without copying.
 func requestModel(body []byte) (string, error) {
-	model, found, ambiguous := "", false, false
+	var model ojson.Result
+	found, ambiguous := false, false
 	util.ParseGJSONBytesNoCopy(body).ForEach(func(key, value ojson.Result) bool {
 		if key.String() != "model" {
 			return true
@@ -217,16 +262,21 @@ func requestModel(body []byte) (string, error) {
 			ambiguous = true
 			return false
 		}
-		model, found = strings.Clone(value.String()), true
+		model, found = value, true
 		return true
 	})
+	return checkedRequestModel(model, ambiguous)
+}
+
+func checkedRequestModel(value ojson.Result, ambiguous bool) (string, error) {
 	if ambiguous {
 		return "", errors.New("ambiguous model")
 	}
-	if !found || strings.TrimSpace(model) == "" || len(model) > 1024 || strings.IndexFunc(model, unicode.IsControl) >= 0 {
+	model := value.String()
+	if value.Type != ojson.String || strings.TrimSpace(model) == "" || len(model) > 1024 || strings.IndexFunc(model, unicode.IsControl) >= 0 {
 		return "", errors.New("missing or invalid model")
 	}
-	return model, nil
+	return strings.Clone(model), nil
 }
 
 func abort(c *gin.Context, status int, message string) {

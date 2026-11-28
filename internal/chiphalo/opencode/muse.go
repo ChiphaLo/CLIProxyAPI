@@ -390,14 +390,16 @@ func prepareNativeTools(raw []byte, refs *MuseReferences, scope string, native b
 }
 
 func (b *MuseBridge) BindFinal(raw []byte) error {
-	if tools := util.GetGJSONBytesNoCopy(raw, "tools"); tools.Exists() && !tools.IsArray() {
+	var fields [3]ojson.Result
+	final := ojson.GetManyBytesNoCopy(fields[:0], raw, "tools", "tool_choice", "input")
+	tools, choice, input := final[0], final[1], final[2]
+	if tools.Exists() && !tools.IsArray() {
 		return fmt.Errorf("final Muse tools must be an array")
 	}
-	choice := util.GetGJSONBytesNoCopy(raw, "tool_choice")
 	if !b.native && choice.Exists() && (choice.Type != ojson.String || choice.String() != "auto") {
 		return fmt.Errorf("final Muse payload requires auto tool_choice; user payload rules were not overridden")
 	}
-	for _, tool := range util.GetGJSONBytesNoCopy(raw, "tools").Array() {
+	for _, tool := range tools.Array() {
 		if b.native && tool.Get("type").String() == "custom" {
 			return fmt.Errorf("native custom tools require the prepared function envelope")
 		}
@@ -416,14 +418,16 @@ func (b *MuseBridge) BindFinal(raw []byte) error {
 			b.tools[name] = museTool{name: name}
 		}
 	}
-	for _, item := range util.GetGJSONBytesNoCopy(raw, "input").Array() {
+	// Native Responses permits foreign reasoning IDs. Its history scan is only
+	// needed when an override may have inserted an additional_tools record.
+	if b.native && !util.MayContainLowercaseJSONMarkerString(input.Raw, `"additional_tools"`) {
+		return nil
+	}
+	for _, item := range input.Array() {
 		if item.Get("type").String() == "additional_tools" {
 			return fmt.Errorf("final Muse payload contains unsupported additional_tools")
 		}
-		if item.Get("type").String() == "reasoning" && item.Get("id").String() != "" && !b.refs.known(b.scope, item.Get("id").String()) {
-			if b.native {
-				continue
-			}
+		if !b.native && item.Get("type").String() == "reasoning" && item.Get("id").String() != "" && !b.refs.known(b.scope, item.Get("id").String()) {
 			return fmt.Errorf("final Muse payload contains an unowned reasoning reference")
 		}
 	}

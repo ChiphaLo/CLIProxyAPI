@@ -19,17 +19,20 @@ type ClaudeRequestFacts struct {
 func CollectClaudeRequestFacts(body []byte) ClaudeRequestFacts {
 	get := util.IndexRootFields(util.ParseGJSONBytesNoCopy(body))
 	f := ClaudeRequestFacts{Get: get}
-	valid := ojson.ValidBytes(body)
 	cache := func(block ojson.Result) {
-		if valid && block.Get("cache_control.ttl").String() == "1h" {
+		if !f.Has1hTTL && block.Get("cache_control.ttl").String() == "1h" {
 			f.Has1hTTL = true
 		}
 	}
-	anyTitle, systemTitle := false, false
+	props := get("output_config.format.schema.properties")
+	titleInSystem := !props.Exists()
+	titleAnywhere := !titleInSystem && props.Get("title").Exists() && len(props.Map()) == 1
 	title := func(text string, system bool) {
+		if f.IsProbeOrHelper || (!titleAnywhere && !(titleInSystem && system)) {
+			return
+		}
 		common := strings.Contains(text, "Return a short title") || strings.Contains(text, "naming a coding session") || strings.Contains(text, "Write the title in the predominant language")
-		anyTitle = anyTitle || common || strings.Contains(text, "<session>")
-		systemTitle = systemTitle || (system && common)
+		f.IsProbeOrHelper = common || (titleAnywhere && strings.Contains(text, "<session>"))
 	}
 	tools := get("tools")
 	toolCount := 0
@@ -57,6 +60,7 @@ func CollectClaudeRequestFacts(body []byte) ClaudeRequestFacts {
 	f.IsSubagent = user.Get("parent_session_id").Exists() || strings.Contains(user.String(), `"parent_session_id"`) || strings.Contains(first, "cc_is_subagent=true")
 	f.HasPerTurnTiming = get("output_config.timing").Exists()
 	messages := get("messages")
+	probePossible := get("max_tokens").Int() == 1 && toolCount == 0
 	messageCount := 0
 	probeContent := false
 	messages.ForEach(func(_, message ojson.Result) bool {
@@ -67,15 +71,23 @@ func CollectClaudeRequestFacts(body []byte) ClaudeRequestFacts {
 		f.HasClearAt = f.HasClearAt || lookup("clear_at").Exists()
 		content := lookup("content")
 		nonReminder, matched := 0, false
+		matchProbe := probePossible && messageCount == 1 && role == "user"
+		matchTitle := !f.IsProbeOrHelper && (titleAnywhere || (titleInSystem && role == "system"))
 		if content.IsArray() {
 			content.ForEach(func(_, block ojson.Result) bool {
 				fields := util.IndexRootFields(block)
-				if valid && messages.IsArray() && fields("cache_control.ttl").String() == "1h" {
+				if !f.Has1hTTL && messages.IsArray() && fields("cache_control.ttl").String() == "1h" {
 					f.Has1hTTL = true
 				}
 				f.HasInlineTools = f.HasInlineTools || (strings.EqualFold(strings.TrimSpace(fields("type").String()), "tool_addition") && fields("tool.definition").Exists())
+				if !matchProbe && !matchTitle {
+					return true
+				}
 				text := fields("text").String()
 				title(text, role == "system")
+				if !matchProbe {
+					return true
+				}
 				t := strings.TrimSpace(text)
 				if !strings.Contains(t, "<system-reminder>") {
 					nonReminder++
@@ -84,7 +96,7 @@ func CollectClaudeRequestFacts(body []byte) ClaudeRequestFacts {
 				return true
 			})
 			probeContent = role == "user" && nonReminder == 1 && matched
-		} else {
+		} else if matchProbe || matchTitle {
 			text := content.String()
 			title(text, role == "system")
 			t := strings.TrimSpace(text)
@@ -92,12 +104,9 @@ func CollectClaudeRequestFacts(body []byte) ClaudeRequestFacts {
 		}
 		return true
 	})
-	probe := get("max_tokens").Exists() && get("max_tokens").Int() == 1 && toolCount == 0 && (!messages.IsArray() || messageCount == 0 || (messageCount == 1 && probeContent))
-	props := get("output_config.format.schema.properties")
-	helper := systemTitle
-	if props.Exists() {
-		helper = props.Get("title").Exists() && len(props.Map()) == 1 && anyTitle
+	f.IsProbeOrHelper = f.IsProbeOrHelper || (probePossible && (!messages.IsArray() || messageCount == 0 || (messageCount == 1 && probeContent)))
+	if f.Has1hTTL {
+		f.Has1hTTL = ojson.ValidBytes(body)
 	}
-	f.IsProbeOrHelper = probe || helper
 	return f
 }
