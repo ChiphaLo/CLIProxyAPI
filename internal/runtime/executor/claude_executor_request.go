@@ -54,6 +54,8 @@ const (
 	claudeRedactThinkingBeta         = "redact-thinking-2026-02-12"
 	claudeAFKModeBeta                = "afk-mode-2026-01-31"
 	claudeToolProvenanceBeta         = "tool-provenance-2026-10-26"
+	claudeThinkingTokenCountBeta     = "thinking-token-count-2026-05-13"
+	claudeMessageThreadsBeta         = "message-threads-2026-08-12"
 )
 
 // claudeCodeCLIConstantBetas are the betas Claude Code sends on every
@@ -66,7 +68,6 @@ const (
 var claudeCodeCLIConstantBetas = []string{
 	"interleaved-thinking-2025-05-14",
 	claudeRedactThinkingBeta,
-	"thinking-token-count-2026-05-13",
 	"context-management-2025-06-27",
 	"prompt-caching-scope-2026-01-05",
 }
@@ -113,6 +114,8 @@ var claudeManagedBetaSet = func() map[string]bool {
 		claudeRedactThinkingBeta,
 		claudeAFKModeBeta,
 		claudeToolProvenanceBeta,
+		claudeThinkingTokenCountBeta,
+		claudeMessageThreadsBeta,
 	}
 	managed = append(managed, claudeCodeCLIConstantBetas...)
 	managed = append(managed, claudeCodeTrailingBetas...)
@@ -128,7 +131,7 @@ func isManagedClaudeBeta(beta string) bool {
 }
 
 // claudeCodeCLIBetas assembles the Anthropic-Beta baseline the way Claude Code
-// 2.1.280 does: the list is per-request, not a fixed string. requested holds the
+// 2.1.321 does: the list is per-request, not a fixed string. requested holds the
 // betas the caller asked for, which decide the capability flags below.
 //
 // Verified against api.anthropic.com with native 2.1.258 captures on interactive,
@@ -141,35 +144,36 @@ func isManagedClaudeBeta(beta string) bool {
 // that binary, so they are emitted only for the model capability or body shape
 // that actually sends them, in the same relative order:
 //
-//	 1 claude-code-20250219
+//	 1 claude-code-20250219              after prompt-caching-scope on Haiku 5.5; never on quota probes
 //	 2 oauth-2025-04-20                  OAuth credentials only
 //	 3 context-1m-2025-08-07             [1m] model variants only
 //	 4 interleaved-thinking-2025-05-14
 //	 5 redact-thinking-2026-02-12        cli entrypoint, no thinking.display
-//	 6 thinking-token-count-2026-05-13
-//	 7 context-management-2025-06-27
-//	 8 prompt-caching-scope-2026-01-05
-//	 9 mid-conversation-system-2026-04-07  models accepting a role=system turn
-//	10 per-turn-control-2026-07-01        opus-5-5 and fable-5-1, or requested
-//	11 timing-2026-09-09                  per-turn timing body, or requested
-//	12 mid-conversation-tool-changes-2026-07-01  same models as mid-conversation-system
-//	13 inline-tools-2026-09-15            inline tool_addition blocks, or requested
-//	14 advisor-tool-2026-03-01            requests declaring advisor tools or requesting advisor beta
+//	 6 context-management-2025-06-27
+//	 7 prompt-caching-scope-2026-01-05
+//	 8 mid-conversation-system-2026-04-07  requested only, on models accepting a role=system turn
+//	 9 per-turn-control-2026-07-01        per-turn-control models, or requested
+//	10 timing-2026-09-09                  per-turn timing body, or requested
+//	11 mid-conversation-tool-changes-2026-07-01  models accepting a role=system turn, except Sonnet 5
+//	12 inline-tools-2026-09-15            inline tool_addition blocks, or requested
+//	13 advisor-tool-2026-03-01            requests declaring advisor tools or requesting advisor beta
+//	14 thinking-token-count-2026-05-13    every request except quota probes
 //	15 advanced-tool-use-2025-11-20       requests using tool search or another advanced tool-use feature
-//	16 mid-conversation-system-clear-at-2026-08-21  messages with clear_at, or requested
-//	17 dangerous-tool-use-2026-09-03      safeguards body, or requested
-//	18 effort-2025-11-24                  effort-supporting models with active thinking
+//	16 mid-conversation-system-clear-at-2026-08-21  progress-display models, messages with clear_at, or requested
+//	17 effort-2025-11-24                  effort-supporting models with active thinking
+//	18 dangerous-tool-use-2026-09-03      safeguards body, or requested
 //	19 server-side-fallback-2026-06-01    requests with fallbacks or requested
 //	20 fallback-credit-2026-06-01         requests with fallback tokens, fallbacks, or requested
 //	21 structured-outputs-2025-12-15      structured output requests
-//	22 thinking-binding-controls-2026-08-01  thinking.block_binding, or requested
+//	22 thinking-binding-controls-2026-08-01  thinking.block_binding, adaptive progress-display models, or requested
 //	23 thinking-display-updates-2026-08-18 requests with thinking.display=updates
-//	24 thinking-resumption-2026-07-17     requested only; the 2.1.280 flag defaults off
+//	24 thinking-resumption-2026-07-17     requested only; the flag defaults off
 //	25 fast-mode-2026-02-01               speed:fast requests only
 //	26 afk-mode-2026-01-31                auto-mode sessions, forwarded when the caller sends it
 //	27 extended-cache-ttl-2025-04-11      OAuth credentials (omitted on subagent & probe)
 //	28 prompt-caching-evict-2026-05-12    evict_on_complete, or requested
 //	29 cache-diagnosis-2026-04-07         requests with diagnostics only
+//	30 message-threads-2026-08-12         requests with a thread object, or requested
 //
 // An empty body keeps the optimistic role=system default, matching the cloaking
 // policy for unknown and future model IDs.
@@ -178,12 +182,19 @@ func claudeCodeCLIBetas(body []byte, requested map[string]bool, oauthToken bool)
 }
 
 func claudeCodeCLIBetasWithFacts(body []byte, requested map[string]bool, oauthToken bool, facts helps.ClaudeRequestFacts) string {
+	return claudeCodeCLIBetasForProfile(body, requested, oauthToken, facts, true)
+}
+
+// claudeCodeCLIBetasForProfile supports explicit 2.1.321 profile pins without
+// downgrading the default fork profile.
+func claudeCodeCLIBetasForProfile(body []byte, requested map[string]bool, oauthToken bool, facts helps.ClaudeRequestFacts, currentProfile bool) string {
 	get, isProbeOrHelper := facts.Get, facts.IsProbeOrHelper
 	currentAdaptive := isClaudeCurrentAdaptiveModel(get("model").String())
+	isQuotaProbe := helps.IsClaudeQuotaProbeRequest(body)
 	currentHaiku := isClaudeHaiku55Model(get("model").String())
 
 	betas := make([]string, 0, len(claudeCodeCLIConstantBetas)+len(claudeCodeTrailingBetas)+10)
-	if !currentHaiku {
+	if !isQuotaProbe && !currentHaiku {
 		betas = append(betas, claudeCodeBeta)
 	}
 	if oauthToken {
@@ -198,18 +209,15 @@ func claudeCodeCLIBetasWithFacts(body []byte, requested map[string]bool, oauthTo
 		if beta == claudeRedactThinkingBeta && !redactThinking {
 			continue
 		}
-		if currentAdaptive && beta == "thinking-token-count-2026-05-13" {
-			continue
-		}
 		betas = append(betas, beta)
 	}
 	// Haiku inserts the client beta after its shared SDK feature betas.
-	if currentHaiku {
+	if !isQuotaProbe && currentHaiku {
 		betas = append(betas, claudeCodeBeta)
 	}
 	if !util.IsClaudeLegacySystemReminderModel(get("model").String()) {
 		// Current adaptive models accept system turns without this legacy beta.
-		if !currentAdaptive || requested[claudeMidConvSystemBeta] {
+		if requested[claudeMidConvSystemBeta] {
 			betas = append(betas, claudeMidConvSystemBeta)
 		}
 		if requested[claudePerTurnControlBeta] || claudeModelHasPerTurnEffort(get("model").String()) {
@@ -235,14 +243,14 @@ func claudeCodeCLIBetasWithFacts(body []byte, requested map[string]bool, oauthTo
 		}
 	}
 	// Measured in the 2.1.325 CLI and SDK on all current adaptive models.
-	if requested[claudeToolProvenanceBeta] || (currentAdaptive && oauthToken && !isProbeOrHelper) {
+	if requested[claudeToolProvenanceBeta] || (currentProfile && currentAdaptive && oauthToken && !isProbeOrHelper) {
 		betas = append(betas, claudeToolProvenanceBeta)
-	}
-	if currentAdaptive {
-		betas = append(betas, "thinking-token-count-2026-05-13")
 	}
 	if requested[claudeAdvisorToolBeta] || facts.HasAdvisorTool {
 		betas = append(betas, claudeAdvisorToolBeta)
+	}
+	if !isQuotaProbe || requested[claudeThinkingTokenCountBeta] {
+		betas = append(betas, claudeThinkingTokenCountBeta)
 	}
 	if requested[claudeAdvancedToolUseBeta] || facts.HasAdvancedTool {
 		betas = append(betas, claudeAdvancedToolUseBeta)
@@ -250,11 +258,15 @@ func claudeCodeCLIBetasWithFacts(body []byte, requested map[string]bool, oauthTo
 	if !util.IsClaudeLegacySystemReminderModel(get("model").String()) && (requested[claudeMidConvSystemClearAtBeta] || claudeModelUsesProgressDisplay(get("model").String()) || facts.HasClearAt) {
 		betas = append(betas, claudeMidConvSystemClearAtBeta)
 	}
-	if requested[claudeDangerousToolUseBeta] || get("safeguards").Exists() {
+	dangerousToolUse := requested[claudeDangerousToolUseBeta] || get("safeguards").Exists()
+	if currentProfile && dangerousToolUse {
 		betas = append(betas, claudeDangerousToolUseBeta)
 	}
 	if claudeRequestFieldsSupportEffort(get, isProbeOrHelper) {
 		betas = append(betas, claudeEffortBeta)
+	}
+	if !currentProfile && dangerousToolUse {
+		betas = append(betas, claudeDangerousToolUseBeta)
 	}
 	if !isProbeOrHelper && (requested[claudeServerSideFallbackBeta] || get("fallbacks").Exists()) {
 		betas = append(betas, claudeServerSideFallbackBeta)
@@ -303,6 +315,9 @@ func claudeCodeCLIBetasWithFacts(body []byte, requested map[string]bool, oauthTo
 	}
 	if diagnostics := get("diagnostics"); diagnostics.IsObject() {
 		betas = append(betas, claudeCacheDiagnosisBeta)
+	}
+	if requested[claudeMessageThreadsBeta] || get("thread").IsObject() {
+		betas = append(betas, claudeMessageThreadsBeta)
 	}
 	return strings.Join(betas, ",")
 }
@@ -516,9 +531,17 @@ func claudeModelHasPerTurnEffort(model string) bool {
 // is set, so the beta follows the body or an explicit caller request.
 func claudeModelHasPerTurnTiming(model string) bool {
 	model = claudeCanonicalModel(model)
-	return (claudeModelHasPerTurnEffort(model) && !isClaudeHaiku55Model(model)) || strings.HasPrefix(model, "claude-mythos-5-1")
+	if isClaudeHaiku55Model(model) {
+		return false
+	}
+	return claudeModelHasPerTurnEffort(model) ||
+		strings.HasPrefix(model, "claude-mythos-5-1") ||
+		strings.HasPrefix(model, "claude-mythos-5-2") ||
+		strings.HasPrefix(model, "claude-mythos-5.2")
 }
 
+// claudeIncludePerTurnControl also covers the models Claude Code 2.1.321 sends
+// per-turn-control-2026-07-01 for on every main-thread request.
 func claudeIncludePerTurnControl(body []byte, requested map[string]bool) bool {
 	if requested[claudePerTurnControlBeta] {
 		return true
@@ -623,7 +646,17 @@ func claudeBodyUsesAdvancedToolUse(body []byte) bool {
 // claudeBodyHasAdvisorTool reports whether the request body declares an
 // advisor server tool.
 func claudeBodyHasAdvisorTool(body []byte) bool {
-	tools := ojson.GetBytesNoCopy(body, "tools")
+	return claudeBodyHasAdvisorToolResult(ojson.GetBytesNoCopy(body, "tools"))
+}
+
+func claudeBodyHasAdvisorToolDoc(doc *ojson.Doc) bool {
+	if doc == nil {
+		return false
+	}
+	return claudeBodyHasAdvisorToolResult(doc.Get("tools"))
+}
+
+func claudeBodyHasAdvisorToolResult(tools ojson.Result) bool {
 	if !tools.IsArray() {
 		return false
 	}
@@ -1239,6 +1272,7 @@ func applyClaudeHeadersWithNativeProfile(
 
 	incomingBetas := strings.TrimSpace(strings.Join(helps.HeaderValuesCaseInsensitive(incomingHeaders, "Anthropic-Beta"), ","))
 	countTokens := r.URL != nil && strings.HasSuffix(r.URL.Path, "/count_tokens")
+	preserveThreadCapabilities := !countTokens && (incomingBetas != "" || len(extraBetas) > 0) && ojson.GetBytesNoCopy(body, "thread").IsObject()
 	if !confirmedClaudeCode && !wirePolicy.Cloak && wirePolicy.ExplicitNever && !wirePolicy.Uncloak {
 		det := helps.DetectClaudeCodeRequest(incomingHeaders, body, countTokens, cfg)
 		if det.ConfirmedShape {
@@ -1259,7 +1293,7 @@ func applyClaudeHeadersWithNativeProfile(
 
 	baseBetas := incomingBetas
 	if !preserveCallerFingerprint {
-		baseBetas = claudeCodeCLIBetasWithFacts(body, requestedMap, useOAuthBetas, facts)
+		baseBetas = claudeCodeCLIBetasForProfile(body, requestedMap, useOAuthBetas, facts, helps.DefaultClaudeVersion(cfg) != "2.1.321")
 		if countTokens {
 			baseBetas = claudeCountTokensBetasForCredential(useOAuthBetas)
 			if advisorNeeded {
@@ -1273,7 +1307,7 @@ func applyClaudeHeadersWithNativeProfile(
 			baseBetas = withClaudeAdvisorToolBeta(baseBetas)
 		}
 		// Measured Haiku helper requests already carry their own cache-ttl beta
-		// choice (omitting extended-cache-ttl on 2.1.220/2.1.280 probes/title
+		// choice (omitting extended-cache-ttl on 2.1.220/2.1.280/2.1.321 probes/title
 		// helpers), while helpers arriving via ANTHROPIC_BASE_URL still need
 		// oauth-2025-04-20 when CPA authenticates upstream with OAuth.
 		// Native Claude Code subagents and probes also omit extended-cache-ttl.
@@ -1355,6 +1389,25 @@ func applyClaudeHeadersWithNativeProfile(
 			}
 		}
 	}
+	// A Thread declares capabilities for all turns, not just its first body.
+	// Preserve them before binding the final emitted profile to its response ID.
+	if preserveThreadCapabilities {
+		threadCapabilities := incomingBetas
+		if useOAuthBetas {
+			threadCapabilities = withClaudeOAuthCredentialBetas(threadCapabilities, !wirePolicy.Uncloak)
+		}
+		for _, beta := range extraBetas {
+			threadCapabilities = withClaudeBetaAppended(threadCapabilities, beta)
+		}
+		// Keep required protocol additions after the client-declared capabilities.
+		for _, beta := range strings.Split(baseBetas, ",") {
+			threadCapabilities = withClaudeBetaAppended(threadCapabilities, beta)
+		}
+		if advisorNeeded {
+			threadCapabilities = withClaudeAdvisorToolBeta(threadCapabilities)
+		}
+		baseBetas = threadCapabilities
+	}
 	applyBetaHeader := func() {
 		if wirePolicy.Uncloak {
 			baseBetas = withoutClaudeBeta(baseBetas, claudeCodeBeta)
@@ -1371,29 +1424,30 @@ func applyClaudeHeadersWithNativeProfile(
 				baseBetas = withoutClaudeBeta(baseBetas, claudeExtendedCacheTTLBeta)
 			}
 		}
-		// Enforce strict native Claude Code 2.1.280 model & turn beta gating:
-		if !supportsEffort {
-			baseBetas = withoutClaudeBeta(baseBetas, claudeEffortBeta)
-		}
 		reqProbeOrHelper := probeOrHelper
-		if reqProbeOrHelper && !helperProfile {
-			baseBetas = withoutClaudeBeta(baseBetas, claudeServerSideFallbackBeta)
-			baseBetas = withoutClaudeBeta(baseBetas, claudeThinkingDisplayUpdatesBeta)
-			baseBetas = withoutClaudeBeta(baseBetas, claudeExtendedCacheTTLBeta)
-		}
-		reqThinkingType := get("thinking.type").String()
-		if reqThinkingType == "disabled" {
-			baseBetas = withoutClaudeBeta(baseBetas, claudeThinkingDisplayUpdatesBeta)
-		}
-		if isSubagentRequest && !subagentRequests1h {
-			baseBetas = withoutClaudeBeta(baseBetas, claudeExtendedCacheTTLBeta)
+		if !preserveThreadCapabilities {
+			// Per-turn gating remains unchanged outside caller-declared Threads.
+			if !supportsEffort {
+				baseBetas = withoutClaudeBeta(baseBetas, claudeEffortBeta)
+			}
+			if reqProbeOrHelper && !helperProfile {
+				baseBetas = withoutClaudeBeta(baseBetas, claudeServerSideFallbackBeta)
+				baseBetas = withoutClaudeBeta(baseBetas, claudeThinkingDisplayUpdatesBeta)
+				baseBetas = withoutClaudeBeta(baseBetas, claudeExtendedCacheTTLBeta)
+			}
+			if get("thinking.type").String() == "disabled" {
+				baseBetas = withoutClaudeBeta(baseBetas, claudeThinkingDisplayUpdatesBeta)
+			}
+			if isSubagentRequest && !subagentRequests1h {
+				baseBetas = withoutClaudeBeta(baseBetas, claudeExtendedCacheTTLBeta)
+			}
+			reqModel := strings.ToLower(strings.TrimSpace(get("model").String()))
+			if isClaudeHaikuModel(reqModel) && !get("fallbacks").Exists() && !helperProfile {
+				baseBetas = withoutClaudeBeta(baseBetas, claudeServerSideFallbackBeta)
+			}
 		}
 		if !reqProbeOrHelper && !countTokens && has1hTTL {
 			baseBetas = withClaudeExtendedCacheTTLBeta(baseBetas)
-		}
-		reqModel := strings.ToLower(strings.TrimSpace(get("model").String()))
-		if isClaudeHaikuModel(reqModel) && !get("fallbacks").Exists() && !helperProfile {
-			baseBetas = withoutClaudeBeta(baseBetas, claudeServerSideFallbackBeta)
 		}
 		// A body carrying thinking.block_binding is rejected upstream unless
 		// the binding-controls beta travels with it, in every fingerprint
@@ -1616,7 +1670,7 @@ func applyClaudeHeadersWithNativeProfile(
 			if errDeviceProfile != nil {
 				return errDeviceProfile
 			}
-			helps.ApplyClaudeDeviceProfileHeaders(r, deviceProfile)
+			helps.ApplyClaudeDeviceProfileHeaders(r, deviceProfile, helps.HeaderValueCaseInsensitive(incomingHeaders, "User-Agent"))
 		} else {
 			helps.ApplyClaudeDefaultDeviceProfileHeaders(r, cfg)
 		}

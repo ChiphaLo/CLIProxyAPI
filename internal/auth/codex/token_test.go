@@ -1,12 +1,13 @@
 package codex
 
 import (
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"github.com/MoeForge/moego/json"
 )
 
 func TestSaveTokenToFile_PreservesCustomMetadata(t *testing.T) {

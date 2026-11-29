@@ -2,10 +2,10 @@ package common
 
 import (
 	"bytes"
-	"encoding/json"
 	"strconv"
 	"strings"
 
+	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
 )
 
@@ -119,6 +119,33 @@ func SetRawStringArrayDoc(doc *ojson.Doc, path string, items []string) error {
 	}
 	out.WriteByte(']')
 	return doc.SetRaw(path, out.String())
+}
+
+// ConvertJSONNodeKeys recursively transforms every JSON object key in node using
+// transform while preserving root/nested arrays, multi-key objects inside arrays,
+// empty containers, and literal keys containing path metacharacters.
+func ConvertJSONNodeKeys(node ojson.Result, transform func(string) string) []byte {
+	if node.IsObject() {
+		objDoc := ojson.NewDocString(`{}`)
+		node.ForEach(func(key, value ojson.Result) bool {
+			k := key.String()
+			if transform != nil {
+				k = transform(k)
+			}
+			_ = objDoc.SetRawBytes(":"+ojson.Escape(k), ConvertJSONNodeKeys(value, transform))
+			return true
+		})
+		return objDoc.Bytes()
+	}
+	if node.IsArray() {
+		var items [][]byte
+		node.ForEach(func(_, value ojson.Result) bool {
+			items = append(items, ConvertJSONNodeKeys(value, transform))
+			return true
+		})
+		return JoinRawArray(items)
+	}
+	return []byte(node.Raw)
 }
 
 // SSEEventData builds one complete SSE frame. Each frame carries its own

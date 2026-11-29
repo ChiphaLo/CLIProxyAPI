@@ -1,12 +1,13 @@
 package xai
 
 import (
-	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"github.com/MoeForge/moego/json"
 )
 
 func TestSaveTokenToFile_ReplacesAtomically(t *testing.T) {

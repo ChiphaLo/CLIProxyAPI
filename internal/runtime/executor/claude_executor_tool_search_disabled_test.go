@@ -2,17 +2,17 @@ package executor
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
+	"github.com/MoeForge/moego/regexp"
 	"github.com/gin-gonic/gin"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
@@ -68,7 +68,7 @@ func renderToolSearchExecutorGolden(t *testing.T) map[string]string {
 			upstream := &midSystemUpstream{}
 			ctx := upstream.context(t, nil)
 			// Keep the historical software tuple pinned for this dev golden.
-			ex := NewClaudeExecutor(&config.Config{ClaudeHeaderDefaults: config.ClaudeHeaderDefaults{UserAgent: "claude-cli/2.1.280 (external, cli)", PackageVersion: "0.112.1", RuntimeVersion: "v26.3.0"}})
+			ex := NewClaudeExecutor(&config.Config{ClaudeHeaderDefaults: config.ClaudeHeaderDefaults{UserAgent: "claude-cli/2.1.321 (external, cli)", PackageVersion: "0.128.0", RuntimeVersion: "v26.12.1"}})
 			var errSend error
 			switch path {
 			case "execute":

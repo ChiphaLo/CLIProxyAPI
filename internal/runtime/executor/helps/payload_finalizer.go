@@ -9,6 +9,7 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
 )
 
@@ -47,15 +48,38 @@ func (f PayloadFinalizer) FinalizeDoc(doc *ojson.Doc) {
 }
 
 // NewPayloadFinalizer snapshots matching context before built-in request mutations.
-func NewPayloadFinalizer(cfg *config.Config, executor, model, protocol, root string, original []byte, req cliproxyexecutor.Request, opts cliproxyexecutor.Options) PayloadFinalizer {
+func NewPayloadFinalizer(cfg *config.Config, executor, model, protocol, root string, original []byte, req cliproxyexecutor.Request, opts cliproxyexecutor.Options, auths ...*cliproxyauth.Auth) PayloadFinalizer {
+	var auth *cliproxyauth.Auth
+	if len(auths) > 0 {
+		auth = auths[0]
+	}
+	return newPayloadFinalizer(cfg, executor, model, protocol, root, original, req, opts, auth, nil)
+}
+
+// NewPayloadFinalizerWithSourceModels includes intermediate resolved model IDs
+// when a provider makes a second model selection after alias resolution.
+func NewPayloadFinalizerWithSourceModels(cfg *config.Config, executor, model, protocol, root string, original []byte, req cliproxyexecutor.Request, opts cliproxyexecutor.Options, sourceModels ...string) PayloadFinalizer {
+	return newPayloadFinalizer(cfg, executor, model, protocol, root, original, req, opts, nil, append([]string(nil), sourceModels...))
+}
+
+func newPayloadFinalizer(cfg *config.Config, executor, model, protocol, root string, original []byte, req cliproxyexecutor.Request, opts cliproxyexecutor.Options, auth *cliproxyauth.Auth, sourceModels []string) PayloadFinalizer {
 	requestedModel := PayloadRequestedModel(opts, req.Model)
 	requestPath := PayloadRequestPath(opts)
 	headers := opts.Headers.Clone()
 	var source []byte
-	// Only default rules read the original document. Keep their snapshot
-	// contract, but do not copy attachments for override/filter-only requests.
+	// Default rules may read arbitrary paths. Others retain at most the
+	// small source snapshot needed for Codex image-tool reconciliation.
 	if HasPayloadDefaults(cfg) {
 		source = append([]byte(nil), original...)
+	} else if cfg != nil && isCodexTargetExecutor(executor) && len(original) > 0 {
+		// Codex image-tool reconciliation needs to distinguish a user-declared
+		// image tool from an automatically injected one, not the full history.
+		snapshot := ojson.NewDocString("{}")
+		toolsPath := buildPayloadPath(root, "tools")
+		if tools := ojson.GetBytesNoCopy(original, toolsPath); tools.Exists() {
+			_ = snapshot.SetRaw(toolsPath, tools.Raw)
+		}
+		source = snapshot.Bytes()
 	}
 	var formatCallback func(string)
 	if opts.Metadata != nil {
@@ -66,7 +90,7 @@ func NewPayloadFinalizer(cfg *config.Config, executor, model, protocol, root str
 			key := &body[:1][0]
 			if v, ok := payloadDocProbes.LoadAndDelete(key); ok {
 				if doc, okDoc := v.(*ojson.Doc); okDoc && doc != nil {
-					ApplyPayloadConfigWithRequestForExecutorDoc(cfg, executor, model, protocol, opts.SourceFormat.String(), root, doc, source, requestedModel, requestPath, headers)
+					applyPayloadConfigWithTrackedPathsForExecutorAndAuthDoc(cfg, executor, model, protocol, opts.SourceFormat.String(), root, doc, source, requestedModel, requestPath, headers, auth, sourceModels)
 					if formatCallback != nil {
 						formatCallback(strings.Clone(strings.TrimSpace(doc.Get(buildPayloadPath(root, "response_format")).String())))
 					}
@@ -74,7 +98,12 @@ func NewPayloadFinalizer(cfg *config.Config, executor, model, protocol, root str
 				return nil
 			}
 		}
-		out := ApplyPayloadConfigWithRequestForExecutor(cfg, executor, model, protocol, opts.SourceFormat.String(), root, body, source, requestedModel, requestPath, headers)
+		doc := ojson.NewDoc(body)
+		_, mutated := applyPayloadConfigWithTrackedPathsForExecutorAndAuthDoc(cfg, executor, model, protocol, opts.SourceFormat.String(), root, doc, source, requestedModel, requestPath, headers, auth, sourceModels)
+		out := body
+		if mutated {
+			out = doc.Bytes()
+		}
 		if formatCallback != nil {
 			formatCallback(strings.Clone(strings.TrimSpace(ojson.GetBytesNoCopy(out, buildPayloadPath(root, "response_format")).String())))
 		}
