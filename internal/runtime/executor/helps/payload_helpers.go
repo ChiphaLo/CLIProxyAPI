@@ -35,9 +35,11 @@ func ApplyPayloadConfigWithRequest(cfg *config.Config, model, protocol, fromProt
 	return out
 }
 
-// ApplyPayloadConfigWithRequestDoc applies payload config in place on doc using source protocol and request header gates.
-func ApplyPayloadConfigWithRequestDoc(cfg *config.Config, model, protocol, fromProtocol, root string, doc *ojson.Doc, original []byte, requestedModel string, requestPath string, headers http.Header) {
-	_ = ApplyPayloadConfigWithRequestTrackedDoc(cfg, model, protocol, fromProtocol, root, doc, original, requestedModel, requestPath, headers, "")
+// ApplyPayloadConfigWithRequestDoc applies payload config in place and reports
+// whether the caller needs to serialize the document.
+func ApplyPayloadConfigWithRequestDoc(cfg *config.Config, model, protocol, fromProtocol, root string, doc *ojson.Doc, original []byte, requestedModel string, requestPath string, headers http.Header) bool {
+	_, mutated := applyPayloadConfigWithTrackedPathsForExecutorDoc(cfg, "", model, protocol, fromProtocol, root, doc, original, requestedModel, requestPath, headers)
+	return mutated
 }
 
 // ApplyPayloadConfigWithRequestForExecutor applies payload config with explicit target executor context.

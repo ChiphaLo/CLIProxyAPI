@@ -41,6 +41,12 @@ func NormalizeResponsesTools(raw []byte) ([]byte, error) {
 		}
 		return true
 	})
+	return NormalizeResponsesToolsFromFields(raw, input, current)
+}
+
+// NormalizeResponsesToolsFromFields reuses the caller's last-occurrence
+// input and tools fields. If no discovery record was removed, it returns raw.
+func NormalizeResponsesToolsFromFields(raw []byte, input, current ojson.Result) ([]byte, error) {
 	if !input.IsArray() {
 		return raw, nil
 	}

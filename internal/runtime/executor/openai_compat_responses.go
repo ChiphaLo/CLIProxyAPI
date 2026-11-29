@@ -64,13 +64,14 @@ func (e *OpenAICompatExecutor) prepareNativeResponses(ctx context.Context, req c
 	if edited {
 		body = doc.Bytes()
 	}
-	body, bridge, err := opencode.PrepareNativeResponses(body, nil, "")
+	// Payload rules follow tool normalization on the same document. The only
+	// operation after serialization is read-only validation of final tools.
+	body, bridge, err := opencode.PrepareNativeResponsesWithFinalizer(body, func(doc *ojson.Doc) bool {
+		return helps.ApplyPayloadConfigWithRequestDoc(e.cfg, model, to.String(), from.String(), "", doc, originalTranslated, helps.PayloadRequestedModel(opts, req.Model), helps.PayloadRequestPath(opts), opts.Headers)
+	})
 	if err != nil {
 		return nil, statusErr{code: 400, msg: err.Error()}
 	}
-	// Payload rules are the final semantic barrier, including model, tools,
-	// store and reasoning. Nothing below this call mutates the business payload.
-	body = helps.ApplyPayloadConfigWithRequest(e.cfg, model, to.String(), from.String(), "", body, originalTranslated, helps.PayloadRequestedModel(opts, req.Model), helps.PayloadRequestPath(opts), opts.Headers)
 	if err := bridge.BindFinal(body); err != nil {
 		return nil, statusErr{code: 400, msg: err.Error()}
 	}

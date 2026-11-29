@@ -18,8 +18,12 @@ import (
 // conversations get different values.
 func DeriveClaudeUserID(rawJSON []byte) string {
 	root := util.ParseGJSONBytesNoCopy(rawJSON)
-	get := util.IndexRootFields(root)
+	return DeriveClaudeUserIDFromFields(util.IndexRootFields(root))
+}
 
+// DeriveClaudeUserIDFromFields uses the caller's immutable root-field index
+// so ID derivation and request translation do not walk the same envelope.
+func DeriveClaudeUserIDFromFields(get func(string) ojson.Result) string {
 	if v := get("metadata.user_id"); v.Exists() && v.Type == ojson.String {
 		if raw := v.String(); strings.TrimSpace(raw) != "" {
 			return strings.Clone(raw)
@@ -71,7 +75,7 @@ func DeriveClaudeUserID(rawJSON []byte) string {
 	}
 
 	if seed.Len() == 0 {
-		if content := firstStableRequestContent(root); content != "" {
+		if content := firstStableRequestContent(get); content != "" {
 			seed.WriteString("content:")
 			seed.WriteString(content)
 		}
@@ -110,8 +114,8 @@ func DeriveClaudeUserID(rawJSON []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func firstStableRequestContent(root ojson.Result) string {
-	if messages := root.Get("messages"); messages.IsArray() {
+func firstStableRequestContent(get func(string) ojson.Result) string {
+	if messages := get("messages"); messages.IsArray() {
 		var content string
 		messages.ForEach(func(_, message ojson.Result) bool {
 			role := strings.ToLower(strings.TrimSpace(message.Get("role").String()))
@@ -128,7 +132,7 @@ func firstStableRequestContent(root ojson.Result) string {
 		}
 	}
 
-	if input := root.Get("input"); input.Exists() {
+	if input := get("input"); input.Exists() {
 		if input.Type == ojson.String {
 			if text := strings.TrimSpace(input.String()); text != "" {
 				return text
@@ -150,7 +154,7 @@ func firstStableRequestContent(root ojson.Result) string {
 		}
 	}
 
-	if contents := root.Get("contents"); contents.IsArray() {
+	if contents := get("contents"); contents.IsArray() {
 		var content string
 		contents.ForEach(func(_, contentItem ojson.Result) bool {
 			role := strings.ToLower(strings.TrimSpace(contentItem.Get("role").String()))

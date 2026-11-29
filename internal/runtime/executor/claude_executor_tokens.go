@@ -240,10 +240,7 @@ func (e *ClaudeExecutor) countTokensUpstream(ctx context.Context, auth *cliproxy
 		mcpAliases := resolveClaudeMCPAliasOptions(ctx, opts.Metadata, req.Metadata)
 		prepareClaudeOAuthToolNamesForUpstreamDoc(doc, mcpAliases)
 	}
-	sanitizeClaudeMessagesForClaudeUpstreamWithDebugDoc(ctx, doc, baseModel, helps.APIKeyModelIsCompat(req))
-	if from == sdktranslator.FormatOpenAIResponse {
-		helps.NormalizeTranslatedClaudeSystemTurnsDoc(doc)
-	}
+	prepareClaudeHistoryForUpstreamDoc(ctx, doc, baseModel, from == sdktranslator.FormatOpenAIResponse, helps.APIKeyModelIsCompat(req))
 	applyClaudePreservedThinkingBindingDoc(doc)
 	stripPromptCacheOptionsDoc(doc)
 	// Two different reasons converge on the same deletions, and they must stay

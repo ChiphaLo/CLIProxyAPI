@@ -128,13 +128,19 @@ func NormalizeClaudeToolCallIDsDoc(doc *ojson.Doc) bool {
 	if doc == nil || doc.Len() == 0 {
 		return false
 	}
+	return NormalizeClaudeToolCallIDsFromMessages(doc, doc.Get("messages").Array())
+}
+
+// NormalizeClaudeToolCallIDsFromMessages uses an immutable snapshot of the
+// current messages array. Discard the snapshot after a successful edit.
+func NormalizeClaudeToolCallIDsFromMessages(doc *ojson.Doc, messages []ojson.Result) bool {
 	type idTarget struct {
 		path string
 		id   string
 	}
 	var targets []idTarget
 	used := make(map[string]bool)
-	for msgIdx, message := range doc.Get("messages").Array() {
+	for msgIdx, message := range messages {
 		for blockIdx, block := range message.Get("content").Array() {
 			field := ""
 			switch block.Get("type").String() {

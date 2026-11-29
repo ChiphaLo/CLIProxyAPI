@@ -9,7 +9,12 @@ import (
 // Responses translation and request preparation. A text-bearing system turn
 // must be immediately before the next assistant turn or at the end.
 func NormalizeTranslatedClaudeSystemTurnsDoc(doc *ojson.Doc) {
-	messages := doc.Get("messages").Array()
+	NormalizeTranslatedClaudeSystemTurnsFromMessages(doc, doc.Get("messages").Array())
+}
+
+// NormalizeTranslatedClaudeSystemTurnsFromMessages reads the caller's current,
+// immutable snapshot of messages and reports whether placement changed.
+func NormalizeTranslatedClaudeSystemTurnsFromMessages(doc *ojson.Doc, messages []ojson.Result) bool {
 	isInstruction := func(message ojson.Result) bool {
 		// Directive-only turns and any other output_config-bearing turns are
 		// not synthesized by the Responses system-text conversion.
@@ -25,7 +30,7 @@ func NormalizeTranslatedClaudeSystemTurnsDoc(doc *ojson.Doc) {
 		}
 	}
 	if start < 0 {
-		return
+		return false
 	}
 
 	out := make([]string, 0, len(messages))
@@ -69,5 +74,5 @@ func NormalizeTranslatedClaudeSystemTurnsDoc(doc *ojson.Doc) {
 		out = append(out, message.Raw)
 	}
 	flush()
-	_ = common.SetRawStringArrayDoc(doc, "messages", out)
+	return common.SetRawStringArrayDoc(doc, "messages", out) == nil
 }

@@ -65,7 +65,15 @@ func RestoreCodexCommentaryMarkersDoc(doc *ojson.Doc) int {
 	if !messages.IsArray() {
 		return 0
 	}
-	messageResults := messages.Array()
+	return RestoreCodexCommentaryMarkersFromMessages(doc, messages.Array())
+}
+
+// RestoreCodexCommentaryMarkersFromMessages uses an immutable snapshot of
+// doc's current messages array. Discard the snapshot if this call edits it.
+func RestoreCodexCommentaryMarkersFromMessages(doc *ojson.Doc, messageResults []ojson.Result) int {
+	if doc == nil {
+		return 0
+	}
 	restored := 0
 	var droppedMessages []int
 	for i, message := range messageResults {

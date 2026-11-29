@@ -67,17 +67,16 @@ func convertOpenAIResponsesRequestToClaude(ctx context.Context, modelName string
 	media := &deferredMedia{}
 	var drops common.UserTurnDrops
 
-	userID := common.DeriveClaudeUserID(rawJSON)
+	root := util.ParseGJSONBytesNoCopy(rawJSON)
+	plan := newResponsesRequestPlan(root, modelName, toolSearch)
+	get := plan.Get
+	inlineResizeNotices := plan.ResizeNotices
+	userID := common.DeriveClaudeUserIDFromFields(get)
 
 	// Base Claude message payload
 	outDoc := ojson.NewDoc([]byte(`{"model":"","max_tokens":32000,"messages":[],"metadata":{}}`))
 	_ = outDoc.Set("metadata.user_id", userID)
 	_ = outDoc.Set("max_tokens", defaultClaudeResponsesMaxTokensForModel(modelName))
-
-	root := util.ParseGJSONBytesNoCopy(rawJSON)
-	plan := newResponsesRequestPlan(root, modelName, toolSearch)
-	get := plan.Get
-	inlineResizeNotices := plan.ResizeNotices
 
 	// Convert OpenAI Responses reasoning.effort to Claude thinking config.
 	if v := get("reasoning.effort"); v.Exists() {

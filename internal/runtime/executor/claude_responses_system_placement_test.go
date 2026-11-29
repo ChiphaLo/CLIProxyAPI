@@ -74,6 +74,38 @@ func claudeSystemTurnTexts(body []byte) []string {
 	return texts
 }
 
+func TestPrepareClaudeHistoryRefreshesSnapshotAfterEdits(t *testing.T) {
+	const body = `{"messages":[
+		{"role":"user","content":"first"},
+		{"role":"assistant","content":[{"type":"thinking","thinking":"","signature":"cpa:commentary:v1"}]},
+		{"role":"system","content":"later instructions"},
+		{"role":"user","content":"second"},
+		{"role":"assistant","content":[
+			{"type":"thinking","thinking":"progress","signature":"cpa:commentary:v1"},
+			{"type":"thinking","thinking":"discard","signature":"invalid"},
+			{"type":"tool_use","id":"tool.1#x","name":"read","input":{}}
+		]},
+		{"role":"user","content":[{"type":"tool_result","tool_use_id":"tool.1#x","content":"result"}]}
+	]}`
+	doc := ojson.NewDocString(body)
+	if !prepareClaudeHistoryForUpstreamDoc(context.Background(), doc, "claude-opus-5-5", true, false) {
+		t.Fatal("expected history edits")
+	}
+	messages := doc.Get("messages").Array()
+	if len(messages) != 5 || messages[1].Get("content").String() != "second" ||
+		messages[2].Get("role").String() != "system" || messages[2].Get("content").String() != "later instructions" {
+		t.Fatalf("unexpected history ordering: %s", doc.String())
+	}
+	assistant := messages[3].Get("content").Array()
+	if len(assistant) != 2 || assistant[0].Get("type").String() != "text" || assistant[0].Get("text").String() != "progress" {
+		t.Fatalf("unexpected assistant content: %s", messages[3].Raw)
+	}
+	id := assistant[1].Get("id").String()
+	if id == "" || id == "tool.1#x" || id != messages[4].Get("content.0.tool_use_id").String() {
+		t.Fatalf("normalized tool call and result no longer pair: %s", doc.String())
+	}
+}
+
 // A resumed Responses turn may contain several developer items at the same
 // boundary. Anthropic does not accept the resulting adjacent system turns.
 func TestResponsesCoalescesAdjacentSystemTurnsOnClaudeWire(t *testing.T) {

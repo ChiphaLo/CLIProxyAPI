@@ -112,41 +112,45 @@ type MuseBridge struct {
 // PrepareMuse runs BEFORE the final payload rules. BindFinal subsequently reads
 // the actual final declarations and validates them without rewriting anything.
 func PrepareMuse(raw []byte, refs *MuseReferences, scope string) ([]byte, *MuseBridge, error) {
-	return prepareNativeTools(raw, refs, scope, false)
+	return prepareNativeTools(raw, refs, scope, false, nil)
 }
 
 // PrepareNativeResponses shares the reversible namespace/custom-tool envelope
 // adapter, without Muse's provider-specific replay and tool-choice restrictions.
 func PrepareNativeResponses(raw []byte, refs *MuseReferences, scope string) ([]byte, *MuseBridge, error) {
-	return prepareNativeTools(raw, refs, scope, true)
+	return prepareNativeTools(raw, refs, scope, true, nil)
 }
 
-func prepareNativeTools(raw []byte, refs *MuseReferences, scope string, native bool) ([]byte, *MuseBridge, error) {
-	if refs == nil {
-		refs = NewMuseReferences()
-	}
-	b := &MuseBridge{native: native, tools: map[string]museTool{}, names: map[string]string{}, final: map[string]json.RawMessage{}, calls: map[string]*museCall{}, refs: refs, scope: scope}
-	var err error
-	raw, err = compat.NormalizeResponsesTools(raw)
-	if err != nil {
-		return nil, nil, err
-	}
-	// Read the top-level members in one pass. Lookups of members after or
-	// missing from a large input would otherwise each rescan the whole body.
-	var prev, declared, instructions, choice, input ojson.Result
+// PrepareNativeResponsesWithFinalizer applies the caller's payload rules on
+// the same document after all native tool normalization. The callback reports
+// edits; the resulting serialized payload still needs BindFinal validation.
+func PrepareNativeResponsesWithFinalizer(raw []byte, finalize func(*ojson.Doc) bool) ([]byte, *MuseBridge, error) {
+	return prepareNativeTools(raw, nil, "", true, finalize)
+}
+
+type nativeToolFields struct {
+	prev, tools, instructions, choice, input ojson.Result
+	discoveryInput, discoveryTools           ojson.Result
+}
+
+func readNativeToolFields(raw []byte) (fields nativeToolFields) {
+	// Preserve first-occurrence lookup for adaptation and last-occurrence
+	// lookup for discovery, as the two existing readers used.
 	util.ParseGJSONBytesNoCopy(raw).ForEach(func(key, value ojson.Result) bool {
 		var target *ojson.Result
 		switch key.String() {
 		case "previous_response_id":
-			target = &prev
+			target = &fields.prev
 		case "tools":
-			target = &declared
+			target = &fields.tools
+			fields.discoveryTools = value
 		case "instructions":
-			target = &instructions
+			target = &fields.instructions
 		case "tool_choice":
-			target = &choice
+			target = &fields.choice
 		case "input":
-			target = &input
+			target = &fields.input
+			fields.discoveryInput = value
 		default:
 			return true
 		}
@@ -155,6 +159,26 @@ func prepareNativeTools(raw []byte, refs *MuseReferences, scope string, native b
 		}
 		return true
 	})
+	return fields
+}
+
+func prepareNativeTools(raw []byte, refs *MuseReferences, scope string, native bool, finalize func(*ojson.Doc) bool) ([]byte, *MuseBridge, error) {
+	if refs == nil {
+		refs = NewMuseReferences()
+	}
+	b := &MuseBridge{native: native, tools: map[string]museTool{}, names: map[string]string{}, final: map[string]json.RawMessage{}, calls: map[string]*museCall{}, refs: refs, scope: scope}
+	fields := readNativeToolFields(raw)
+	normalized, err := compat.NormalizeResponsesToolsFromFields(raw, fields.discoveryInput, fields.discoveryTools)
+	if err != nil {
+		return nil, nil, err
+	}
+	// Discovery normalization returns the original slice unless it removed
+	// discovery items. Reindex only when it actually built a new payload.
+	if len(normalized) != len(raw) || len(raw) != 0 && &normalized[0] != &raw[0] {
+		fields = readNativeToolFields(normalized)
+	}
+	raw = normalized
+	prev, declared, instructions, choice, input := fields.prev, fields.tools, fields.instructions, fields.choice, fields.input
 	// All edits are batched into one document build; raw itself is not modified.
 	doc := ojson.NewDoc(raw)
 	edited := false
@@ -381,6 +405,9 @@ func prepareNativeTools(raw []byte, refs *MuseReferences, scope string, native b
 		if err := doc.SetRaw("input", rebuilt.String()); err != nil {
 			return nil, nil, err
 		}
+		edited = true
+	}
+	if finalize != nil && finalize(doc) {
 		edited = true
 	}
 	if !edited {

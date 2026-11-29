@@ -224,10 +224,7 @@ func (e *ClaudeExecutor) Execute(ctx context.Context, auth *cliproxyauth.Auth, r
 			return resp, err
 		}
 	}
-	sanitizeClaudeMessagesForClaudeUpstreamWithDebugDoc(ctx, doc, baseModel, helps.APIKeyModelIsCompat(req))
-	if from == sdktranslator.FormatOpenAIResponse {
-		helps.NormalizeTranslatedClaudeSystemTurnsDoc(doc)
-	}
+	prepareClaudeHistoryForUpstreamDoc(ctx, doc, baseModel, from == sdktranslator.FormatOpenAIResponse, helps.APIKeyModelIsCompat(req))
 	if fp.ApplyCLIIdentity {
 		err = applyClaudeCLIIdentityDoc(doc, auth, apiKey, url, claudeSessionID, fp.SynthesizeIdentity)
 		if err != nil {

@@ -298,7 +298,7 @@ func claudeCodeCLIBetasWithFacts(body []byte, requested map[string]bool, oauthTo
 			betas = append(betas, claudeExtendedCacheTTLBeta)
 		}
 	}
-	if requested[claudePromptCachingEvictBeta] || bytes.Contains(body, []byte(`"evict_on_complete"`)) {
+	if requested[claudePromptCachingEvictBeta] || util.ContainsQuotedJSONMarker(body, `"evict_on_complete"`) {
 		betas = append(betas, claudePromptCachingEvictBeta)
 	}
 	if diagnostics := get("diagnostics"); diagnostics.IsObject() {

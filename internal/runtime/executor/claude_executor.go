@@ -85,40 +85,61 @@ func sanitizeClaudeMessagesForClaudeUpstreamWithDebug(ctx context.Context, body 
 }
 
 func sanitizeClaudeMessagesForClaudeUpstreamWithDebugDoc(ctx context.Context, doc *ojson.Doc, baseModel string, preserveEmptyThinkingBlocks ...bool) bool {
+	return prepareClaudeHistoryForUpstreamDoc(ctx, doc, baseModel, false, len(preserveEmptyThinkingBlocks) > 0 && preserveEmptyThinkingBlocks[0])
+}
+
+func prepareClaudeHistoryForUpstreamDoc(ctx context.Context, doc *ojson.Doc, baseModel string, placeSystemTurns, preserveEmpty bool) bool {
 	if doc == nil {
 		return false
+	}
+	// Reading an edited container via Doc.Get materializes all its children.
+	// Keep one immutable snapshot across passes and only refresh on edits to
+	// messages. Web-search cleanup only changes top-level tools.
+	var messages []ojson.Result
+	read, isArray := false, false
+	snapshot := func() []ojson.Result {
+		if !read {
+			current := doc.Get("messages")
+			isArray = current.IsArray()
+			messages = current.Array()
+			read = true
+		}
+		return messages
 	}
 	// The internal commentary marker must never reach any upstream, so its
 	// restore runs unconditionally, independent of the provider signature
 	// sanitization gate below (which non-Claude model names skip entirely).
-	changed := sigcompat.RestoreCodexCommentaryMarkersDoc(doc) > 0
-	preserveEmpty := len(preserveEmptyThinkingBlocks) > 0 && preserveEmptyThinkingBlocks[0]
+	snapshot()
+	changed := isArray && sigcompat.RestoreCodexCommentaryMarkersFromMessages(doc, messages) > 0
+	if changed {
+		messages, read = nil, false
+	}
 	if shouldSanitizeClaudeMessagesForUpstream(baseModel) || preserveEmpty {
-		report, sanitized := sanitizeClaudeMessagesForClaudeUpstreamDoc(doc, baseModel, preserveEmpty)
-		if sanitized {
-			changed = true
+		snapshot()
+		if isArray {
+			report, sanitized := sanitizeClaudeMessagesForClaudeUpstreamFromSnapshot(doc, messages, baseModel, preserveEmpty)
+			if sanitized {
+				changed = true
+				messages, read = nil, false
+			}
+			logClaudeSignatureSanitizeReport(ctx, baseModel, report)
 		}
-		logClaudeSignatureSanitizeReport(ctx, baseModel, report)
 	}
 	if sanitizeClaudeWebSearchDomainsDoc(doc) {
 		changed = true
 	}
-	if helps.NormalizeClaudeToolCallIDsDoc(doc) {
+	if helps.NormalizeClaudeToolCallIDsFromMessages(doc, snapshot()) {
+		changed = true
+		messages, read = nil, false
+	}
+	if placeSystemTurns && helps.NormalizeTranslatedClaudeSystemTurnsFromMessages(doc, snapshot()) {
 		changed = true
 	}
 	return changed
 }
 
-func sanitizeClaudeMessagesForClaudeUpstreamDoc(doc *ojson.Doc, targetModel string, preserveEmpty bool) (sigcompat.SignatureSanitizeReport, bool) {
+func sanitizeClaudeMessagesForClaudeUpstreamFromSnapshot(doc *ojson.Doc, messageResults []ojson.Result, targetModel string, preserveEmpty bool) (sigcompat.SignatureSanitizeReport, bool) {
 	report := sigcompat.SignatureSanitizeReport{TargetProvider: sigcompat.SignatureProviderClaude}
-	if doc == nil {
-		return report, false
-	}
-	messages := doc.Get("messages")
-	if !messages.IsArray() {
-		return report, false
-	}
-	messageResults := messages.Array()
 	modified := false
 	var droppedMessages []int
 
