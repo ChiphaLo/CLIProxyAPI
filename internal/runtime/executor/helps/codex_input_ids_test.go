@@ -457,3 +457,26 @@ func BenchmarkSanitizeCodexInputItemIDsLargeHistory(b *testing.B) {
 		benchmarkSanitizeCodexInputItemIDsOutput = SanitizeCodexInputItemIDs(body)
 	}
 }
+
+func TestSanitizeCodexInputItemIDsLargeItemKeepsAttachmentAndReference(t *testing.T) {
+	payload := strings.Repeat("QUJD", 32<<10)
+	body := []byte(`{"input":[{"type":"message","role":"user","content":[{"type":"input_image","image_url":"data:image/png;base64,` + payload + `"}],"i\u0064":"msg_a+b","id":"msg_second"},{"type":"message","id":"msg_a_b"},{"type":"item_reference","id":"msg_a+b"}]}`)
+	out := SanitizeCodexInputItemIDs(body)
+	root := ojson.ParseBytes(out)
+	id := root.Get("input.0.id").String()
+	if !isPortableToolCallID(id) || id == "msg_a_b" || id == "msg_second" {
+		t.Fatalf("unexpected normalized ID %q", id)
+	}
+	if got := root.Get("input.1.id").String(); got != "msg_a_b" {
+		t.Fatalf("valid ID changed to %q", got)
+	}
+	if got := root.Get("input.2.id").String(); got != id {
+		t.Fatalf("reference %q does not point at %q", got, id)
+	}
+	if got := root.Get("input.0.content.0.image_url").String(); got != "data:image/png;base64,"+payload {
+		t.Fatal("inline attachment changed")
+	}
+	if next := SanitizeCodexInputItemIDs(out); string(next) != string(out) {
+		t.Fatal("sanitization is not idempotent")
+	}
+}

@@ -172,6 +172,11 @@ func EndApplyPatchStream(ctx context.Context, param any, reporter *UsageReporter
 
 // ApplyPatchRequested resolves only original winning custom declarations.
 func ApplyPatchRequested(original []byte) bool {
+	// An unescaped apply_patch name is contiguous even with surrounding
+	// whitespace. Unicode escapes may spell the name, so parse in that case.
+	if !bytes.Contains(original, []byte("apply_patch")) && !bytes.Contains(original, []byte(`\u`)) {
+		return false
+	}
 	for _, identity := range util.ResponsesToolReverseIdentityMap(original) {
 		if identity.ApplyPatch {
 			return true

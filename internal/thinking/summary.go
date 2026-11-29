@@ -63,7 +63,42 @@ func extractSummaryConfigDoc(doc *ojson.Doc, docValid bool, format string) Summa
 	if doc == nil || !docValid || !summaryFormatSupported(normalized) {
 		return SummaryConfig{}
 	}
-	return extractSummaryConfigFromGetter(doc.Get, normalized)
+	return extractSummaryConfigFromGetter(summaryDocGetter(doc, normalized), normalized)
+}
+
+// summaryDocGetter caches absent top-level aliases for one read-only summary
+// lookup. For present branches use Doc.Get as before, including duplicate-key
+// fallback. Do not keep this lookup across document mutations.
+func summaryDocGetter(doc *ojson.Doc, format string) func(string) ojson.Result {
+	if format != "openai" || doc.Len() < 64<<10 {
+		return doc.Get
+	}
+	var checked [6]string
+	var exists [6]bool
+	n := 0
+	return func(path string) ojson.Result {
+		root, _, nested := strings.Cut(path, ".")
+		if !nested {
+			return doc.Get(path)
+		}
+		for i := 0; i < n; i++ {
+			if checked[i] == root {
+				if !exists[i] {
+					return ojson.Result{}
+				}
+				return doc.Get(path)
+			}
+		}
+		present := doc.Get(root).Exists()
+		if n < len(checked) {
+			checked[n], exists[n] = root, present
+			n++
+		}
+		if !present {
+			return ojson.Result{}
+		}
+		return doc.Get(path)
+	}
 }
 
 func extractSummaryConfigFromGetter(get func(string) ojson.Result, normalized string) SummaryConfig {
@@ -169,9 +204,7 @@ func ExtractExplicitSummaryConfig(body []byte, format string) SummaryConfig {
 	if len(body) == 0 || !ojson.ValidBytes(body) {
 		return SummaryConfig{}
 	}
-	config, _ := extractOpenAIExplicitSummaryConfigFromGetter(func(path string) ojson.Result {
-		return ojson.GetBytesNoCopy(body, path)
-	})
+	config, _ := extractOpenAIExplicitSummaryConfigFromGetter(util.IndexRootFields(util.ParseGJSONBytesNoCopy(body)))
 	return config
 }
 
@@ -184,7 +217,7 @@ func ExtractExplicitSummaryConfigDoc(doc *ojson.Doc, format string) SummaryConfi
 	if doc == nil {
 		return SummaryConfig{}
 	}
-	config, _ := extractOpenAIExplicitSummaryConfigFromGetter(doc.Get)
+	config, _ := extractOpenAIExplicitSummaryConfigFromGetter(summaryDocGetter(doc, normalized))
 	return config
 }
 
@@ -242,8 +275,9 @@ func CanRepresentSummaryConfigForModelDoc(doc *ojson.Doc, format, model string, 
 	case "openai-response", "codex":
 		return enabled
 	case "openai":
-		return doc.Get("reasoning.exclude").IsBool() || doc.Get("include_reasoning").IsBool() ||
-			doc.Get("reasoning.enabled").IsBool() || extractExplicitSummaryNonBoolOpenAIFromGetter(doc.Get)
+		get := summaryDocGetter(doc, normalized)
+		return get("reasoning.exclude").IsBool() || get("include_reasoning").IsBool() ||
+			get("reasoning.enabled").IsBool() || extractExplicitSummaryNonBoolOpenAIFromGetter(get)
 	case "claude":
 		if claudeThinkingAcceptsDisplayFromGetter(doc.Get) {
 			return true

@@ -17,15 +17,14 @@ import (
 // directives keep the top-level output_config.effort fixed for prompt caching,
 // which makes that value a placeholder rather than the requested effort.
 func ClaudeEffortDirective(body []byte) string {
-	if !util.MayContainLowercaseJSONMarker(body, `"output_config"`) || !ojson.ValidBytes(body) {
+	// Check the actual history before full validation: top-level output_config
+	// is common even on large requests without any effort directive.
+	messages := ojson.GetBytesNoCopy(body, "messages")
+	if !messages.IsArray() || !util.MayContainLowercaseJSONMarkerString(messages.Raw, `"output_config"`) || !ojson.ValidBytes(body) {
 		return ""
 	}
 	switch strings.ToLower(strings.TrimSpace(ojson.GetBytesNoCopy(body, "thinking.type").String())) {
 	case "disabled", "between_tools":
-		return ""
-	}
-	messages := ojson.GetBytesNoCopy(body, "messages")
-	if !messages.IsArray() || !util.MayContainLowercaseJSONMarkerString(messages.Raw, `"output_config"`) {
 		return ""
 	}
 	var effort string

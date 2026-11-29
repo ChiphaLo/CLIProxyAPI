@@ -124,3 +124,17 @@ func TestApplyPatchCanceledEOFStillRecordsFailure(t *testing.T) {
 		t.Fatal("canceled EOF usage was not dispatched")
 	}
 }
+
+func TestApplyPatchRequestedWithEscapedOrPaddedName(t *testing.T) {
+	for _, raw := range []string{
+		`{"tools":[{"type":"custom","name":" apply_patch "}]}`,
+		`{"request":{"tools":[{"type":"custom","name":"apply_\u0070atch"}]}}`,
+	} {
+		if !ApplyPatchRequested([]byte(raw)) {
+			t.Fatalf("missed apply_patch: %s", raw)
+		}
+	}
+	if ApplyPatchRequested([]byte(`{"tools":[{"type":"function","name":"apply_patch"}]}`)) {
+		t.Fatal("function named apply_patch is not a custom patch tool")
+	}
+}

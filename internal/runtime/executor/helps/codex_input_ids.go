@@ -2,12 +2,13 @@ package helps
 
 import (
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
-	"encoding/json"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
+	"github.com/MoeForge/moego/base64"
+	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
 )
 
@@ -55,35 +56,61 @@ func SanitizeCodexInputItemIDsDoc(doc *ojson.Doc) bool {
 		return false
 	}
 
-	items := input.Array()
+	// The normal case needs no edits. Avoid allocating a history-wide plan or
+	// collision maps until an item needs repair. Borrow the inspected metadata
+	// from large items so a subsequent repair never rescans their attachments.
+	var largeItems map[int]codexInputItemFacts
+	hasChanges := false
+	input.ForEach(func(index, item ojson.Result) bool {
+		facts := inspectCodexInputItem(item)
+		if len(item.Raw) >= 64<<10 {
+			if largeItems == nil {
+				largeItems = make(map[int]codexInputItemFacts)
+			}
+			largeItems[int(index.Int())] = facts
+		}
+		hasChanges = facts.drop || facts.rewriteCallID || facts.id != facts.normalizedID ||
+			facts.longID || facts.foreignResults.IsArray()
+		return !hasChanges
+	})
+	if !hasChanges {
+		return false
+	}
+
+	var items []codexInputItemFacts
 	hasReferences := false
+	input.ForEach(func(index, item ojson.Result) bool {
+		facts, ok := largeItems[int(index.Int())]
+		if !ok {
+			facts = inspectCodexInputItem(item)
+		}
+		hasReferences = hasReferences || facts.kind == "item_reference"
+		items = append(items, facts)
+		return true
+	})
+
 	callIDUsed := make(map[string]bool)
 	idStates := make(map[string]uint8, len(items))
 	for _, item := range items {
-		if item.Get("type").String() == "item_reference" {
-			hasReferences = true
-		}
-		if shouldDropCodexEncryptedReasoningItem(item) {
+		if item.drop {
 			continue
 		}
-		if callID := item.Get("call_id"); callID.Type == ojson.String && isPortableToolCallID(callID.String()) && len(callID.String()) <= codexInputItemIDLimit {
-			callIDUsed[callID.String()] = true
+		if item.callID != "" && !item.rewriteCallID {
+			callIDUsed[item.callID] = true
 		}
-		itemID := item.Get("id")
-		if itemID.Type != ojson.String {
+		if !item.hasID {
 			continue
 		}
-		originalID := itemID.String()
-		id := normalizeCodexInputItemID(item, originalID)
+		id := item.normalizedID
 		state := idStates[id]
 		if state&codexInputItemIDSeen != 0 {
 			state |= codexInputItemIDDuplicate
 		}
 		state |= codexInputItemIDSeen
-		if id == originalID {
+		if id == item.id {
 			state |= codexInputItemIDPreserved
 		}
-		if len([]rune(id)) <= codexInputItemIDLimit {
+		if !item.longID {
 			state |= codexInputItemIDOccupied
 		}
 		idStates[id] = state
@@ -96,41 +123,38 @@ func SanitizeCodexInputItemIDsDoc(doc *ojson.Doc) bool {
 	rebuilt := make([]string, 0, len(items))
 	changed := false
 	for _, item := range items {
-		if shouldDropCodexEncryptedReasoningItem(item) {
+		if item.drop {
 			changed = true
 			continue
 		}
 
-		raw := item.Raw
-		if field := item.Get("call_id"); field.Type == ojson.String && field.String() != "" {
-			original := field.String()
-			if !isPortableToolCallID(original) || len(original) > codexInputItemIDLimit {
-				id := callIDs[original]
-				if id == "" {
-					normalized := original
-					if !isPortableToolCallID(original) {
-						normalized = "call_" + base64.RawURLEncoding.EncodeToString([]byte(original))
-					}
-					id = shortenCodexInputItemID(normalized)
-					for attempt := 0; callIDUsed[id]; attempt++ {
-						id = codexInputItemIDWithHashSuffix(normalized, attempt)
-					}
-					if callIDs == nil {
-						callIDs = make(map[string]string)
-					}
-					callIDs[original] = id
-					callIDUsed[id] = true
+		raw := item.raw.Raw
+		if item.rewriteCallID {
+			original := item.callID
+			id := callIDs[original]
+			if id == "" {
+				normalized := original
+				if !isPortableToolCallID(original) {
+					normalized = "call_" + base64.RawURLEncoding.EncodeToString([]byte(original))
 				}
-				if next, errSet := ojson.Set(raw, "call_id", id); errSet == nil {
-					raw = next
-					changed = true
+				id = shortenCodexInputItemID(normalized)
+				for attempt := 0; callIDUsed[id]; attempt++ {
+					id = codexInputItemIDWithHashSuffix(normalized, attempt)
 				}
+				if callIDs == nil {
+					callIDs = make(map[string]string)
+				}
+				callIDs[original] = id
+				callIDUsed[id] = true
+			}
+			part := ojson.NewDocString(raw)
+			if part.Set("call_id", id) == nil {
+				raw = part.String()
+				changed = true
 			}
 		}
-		itemID := item.Get("id")
-		if itemID.Type == ojson.String {
-			originalID := itemID.String()
-			id := normalizeCodexInputItemID(item, originalID)
+		if item.hasID {
+			originalID, id := item.id, item.normalizedID
 			if id != originalID && idStates[id]&(codexInputItemIDPreserved|codexInputItemIDDuplicate) != 0 {
 				collisionKey := id + "\x00" + originalID
 				if collisionID, ok := collisionMapped[collisionKey]; ok {
@@ -142,7 +166,7 @@ func SanitizeCodexInputItemIDsDoc(doc *ojson.Doc) bool {
 					collisionMapped[collisionKey] = id
 					idStates[id] |= codexInputItemIDPreserved
 				} else {
-					rawNormalizedID := normalizeCodexInputItemIDPrefix(item, originalID)
+					rawNormalizedID := normalizeCodexInputItemIDPrefix(item.kind, originalID)
 					var collisionID string
 					for attempt := 0; ; attempt++ {
 						collisionID = codexInputItemIDWithHashSuffix(rawNormalizedID, attempt)
@@ -159,7 +183,7 @@ func SanitizeCodexInputItemIDsDoc(doc *ojson.Doc) bool {
 					id = collisionID
 				}
 			}
-			if len([]rune(id)) > codexInputItemIDLimit {
+			if codexInputItemIDTooLong(id) {
 				shortened, ok := mapped[id]
 				if !ok {
 					shortened = shortenCodexInputItemID(id)
@@ -179,10 +203,11 @@ func SanitizeCodexInputItemIDsDoc(doc *ojson.Doc) bool {
 			}
 
 			if id != originalID {
-				if next, errSet := ojson.SetBytes([]byte(raw), "id", id); errSet == nil {
-					raw = string(next)
+				part := ojson.NewDocString(raw)
+				if part.Set("id", id) == nil {
+					raw = part.String()
 					changed = true
-					if hasReferences && item.Get("type").String() != "item_reference" {
+					if hasReferences && item.kind != "item_reference" {
 						if aliases == nil {
 							aliases = make(map[string]string)
 						}
@@ -191,41 +216,34 @@ func SanitizeCodexInputItemIDsDoc(doc *ojson.Doc) bool {
 				}
 			}
 		}
-		rebuilt = append(rebuilt, raw)
-		// Foreign search adapters expose untyped result records. Keep the native
-		// search action and preserve their complete payload as historical text;
-		// OpenAI validates results against its own typed result schema.
-		results := item.Get("results")
-		if item.Get("type").String() == "web_search_call" && results.IsArray() {
-			foreign := false
-			for _, result := range results.Array() {
-				if !result.Get("type").Exists() {
-					foreign = true
-					break
-				}
-			}
-			if foreign {
-				raw, _ = ojson.Delete(raw, "results")
-				if item.Get("action.type").String() == "search" && !item.Get("action.sources").Exists() {
-					sources := []map[string]string{}
-					for _, result := range results.Array() {
-						if url := result.Get("url").String(); url != "" {
-							sources = append(sources, map[string]string{"type": "url", "url": url})
-						}
+		// Foreign search records aren't accepted by Codex as typed search
+		// results. Retain the native search action and append the original
+		// results as historical text.
+		if results := item.foreignResults; results.IsArray() {
+			part := ojson.NewDocString(raw)
+			_ = part.Delete("results")
+			if item.raw.Get("action.type").String() == "search" && !item.raw.Get("action.sources").Exists() {
+				var sources []map[string]string
+				results.ForEach(func(_, result ojson.Result) bool {
+					if url := result.Get("url").String(); url != "" {
+						sources = append(sources, map[string]string{"type": "url", "url": url})
 					}
-					if len(sources) > 0 {
-						raw, _ = ojson.Set(raw, "action.sources", sources)
-					}
-				}
-				rebuilt[len(rebuilt)-1] = raw
-				message, _ := json.Marshal(map[string]any{
-					"type": "message", "role": "assistant", "phase": "commentary",
-					"content": []map[string]string{{"type": "output_text", "text": "Historical web search results:\n" + results.Raw}},
+					return true
 				})
-				rebuilt = append(rebuilt, string(message))
-				changed = true
+				if len(sources) > 0 {
+					_ = part.Set("action.sources", sources)
+				}
 			}
+			rebuilt = append(rebuilt, part.String())
+			message, _ := json.Marshal(map[string]any{
+				"type": "message", "role": "assistant", "phase": "commentary",
+				"content": []map[string]string{{"type": "output_text", "text": "Historical web search results:\n" + results.Raw}},
+			})
+			rebuilt = append(rebuilt, string(message))
+			changed = true
+			continue
 		}
+		rebuilt = append(rebuilt, raw)
 	}
 	if !changed {
 		return false
@@ -237,8 +255,9 @@ func SanitizeCodexInputItemIDsDoc(doc *ojson.Doc) bool {
 				continue
 			}
 			if id := aliases[item.Get("id").String()]; id != "" {
-				if next, errSet := ojson.Set(raw, "id", id); errSet == nil {
-					rebuilt[i] = next
+				part := ojson.NewDocString(raw)
+				if part.Set("id", id) == nil {
+					rebuilt[i] = part.String()
 				}
 			}
 		}
@@ -247,20 +266,86 @@ func SanitizeCodexInputItemIDsDoc(doc *ojson.Doc) bool {
 	return doc.SetRawBytes("input", []byte("["+strings.Join(rebuilt, ",")+"]")) == nil
 }
 
-func normalizeCodexInputItemID(item ojson.Result, id string) string {
-	if item.Get("type").String() == "item_reference" {
+type codexInputItemFacts struct {
+	raw, foreignResults                ojson.Result
+	kind, id, normalizedID, callID     string
+	hasID, longID, drop, rewriteCallID bool
+}
+
+func inspectCodexInputItem(item ojson.Result) codexInputItemFacts {
+	var kind, id, call ojson.Result
+	if len(item.Raw) < 64<<10 || !item.IsObject() {
+		kind, id, call = item.Get("type"), item.Get("id"), item.Get("call_id")
+	} else {
+		// One traversal finds all three fields even after a large content
+		// array. First occurrence wins, as for a plain Get key.
+		item.ForEach(func(key, value ojson.Result) bool {
+			switch key.String() {
+			case "type":
+				if !kind.Exists() {
+					kind = value
+				}
+			case "id":
+				if !id.Exists() {
+					id = value
+				}
+			case "call_id":
+				if !call.Exists() {
+					call = value
+				}
+			}
+			return !kind.Exists() || !id.Exists() || !call.Exists()
+		})
+	}
+	facts := codexInputItemFacts{raw: item, kind: kind.String()}
+	if id.Type == ojson.String {
+		facts.hasID, facts.id = true, id.String()
+		if facts.kind == "reasoning" && codexInputItemIDTooLong(facts.id) {
+			if enc := item.Get("encrypted_content"); enc.Type == ojson.String && enc.String() != "" {
+				facts.drop = true
+				return facts
+			}
+		}
+		facts.normalizedID = normalizeCodexInputItemID(facts.kind, facts.id)
+		facts.longID = codexInputItemIDTooLong(facts.normalizedID)
+	}
+	if call.Type == ojson.String {
+		facts.callID = call.String()
+		facts.rewriteCallID = facts.callID != "" &&
+			(len(facts.callID) > codexInputItemIDLimit || !isPortableToolCallID(facts.callID))
+	}
+	if facts.kind == "web_search_call" {
+		if results := item.Get("results"); results.IsArray() {
+			results.ForEach(func(_, result ojson.Result) bool {
+				if !result.Get("type").Exists() {
+					facts.foreignResults = results
+					return false
+				}
+				return true
+			})
+		}
+	}
+	return facts
+}
+
+func codexInputItemIDTooLong(id string) bool {
+	return len(id) > codexInputItemIDLimit && utf8.RuneCountInString(id) > codexInputItemIDLimit
+}
+
+func normalizeCodexInputItemID(kind, id string) string {
+	if kind == "item_reference" {
 		return id
 	}
-	normalized := normalizeCodexInputItemIDPrefix(item, id)
-	if len([]rune(normalized)) > codexInputItemIDLimit {
+	normalized := normalizeCodexInputItemIDPrefix(kind, id)
+	if codexInputItemIDTooLong(normalized) {
 		return normalized
 	}
 	return sanitizeCodexInputItemIDChars(normalized)
 }
 
-func normalizeCodexInputItemIDPrefix(item ojson.Result, id string) string {
+func normalizeCodexInputItemIDPrefix(kind, id string) string {
 	var prefix string
-	switch item.Get("type").String() {
+	switch kind {
 	case "message":
 		prefix = codexMessageItemIDPrefix
 	case "reasoning":
@@ -305,18 +390,6 @@ func sanitizeCodexInputItemIDChars(id string) string {
 		}
 	}
 	return b.String()
-}
-
-func shouldDropCodexEncryptedReasoningItem(item ojson.Result) bool {
-	if item.Get("type").String() != "reasoning" {
-		return false
-	}
-	itemID := item.Get("id")
-	if itemID.Type != ojson.String || len([]rune(itemID.String())) <= codexInputItemIDLimit {
-		return false
-	}
-	encryptedContent := item.Get("encrypted_content")
-	return encryptedContent.Type == ojson.String && encryptedContent.String() != ""
 }
 
 func shortenCodexInputItemID(id string) string {

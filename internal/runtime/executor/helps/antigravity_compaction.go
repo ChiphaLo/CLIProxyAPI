@@ -89,6 +89,9 @@ func HasRecognizedResponsesCompactionItem(payload []byte) bool {
 
 // HasResponsesCompactionTrigger checks whether input contains a compaction_trigger item.
 func HasResponsesCompactionTrigger(payload []byte) bool {
+	if !util.MayContainLowercaseJSONMarker(payload, `"compaction_trigger"`) {
+		return false
+	}
 	input := ojson.GetBytesNoCopy(payload, "input")
 	if !input.IsArray() {
 		return false
@@ -103,6 +106,9 @@ func HasResponsesCompactionTrigger(payload []byte) bool {
 
 // HasResponsesCompactionItem checks whether input contains a compaction item.
 func HasResponsesCompactionItem(payload []byte) bool {
+	if !util.MayContainLowercaseJSONMarker(payload, `"compaction"`) {
+		return false
+	}
 	input := ojson.GetBytesNoCopy(payload, "input")
 	if !input.IsArray() {
 		return false
@@ -172,7 +178,7 @@ func DropForeignResponsesCompactionItemsDoc(doc *ojson.Doc, provider string) boo
 // ExpandResponsesCompactionCapsules drops foreign compaction items and expands recognized CPA compaction capsules in req and opts.
 func ExpandResponsesCompactionCapsules(req *cliproxyexecutor.Request, opts *cliproxyexecutor.Options, provider string) error {
 	sameOriginal := req != nil && opts != nil && len(opts.OriginalRequest) > 0 && bytes.Equal(req.Payload, opts.OriginalRequest)
-	if req != nil && len(req.Payload) > 0 {
+	if req != nil && util.MayContainLowercaseJSONMarker(req.Payload, `"compaction"`) {
 		doc := ojson.NewDoc(req.Payload)
 		changed := DropForeignResponsesCompactionItemsDoc(doc, provider)
 		expanded, errExpand := ExpandAntigravityCompactionCapsulesDoc(doc)
@@ -186,6 +192,9 @@ func ExpandResponsesCompactionCapsules(req *cliproxyexecutor.Request, opts *clip
 	if opts != nil && len(opts.OriginalRequest) > 0 {
 		if sameOriginal {
 			opts.OriginalRequest = req.Payload
+			return nil
+		}
+		if !util.MayContainLowercaseJSONMarker(opts.OriginalRequest, `"compaction"`) {
 			return nil
 		}
 		doc := ojson.NewDoc(opts.OriginalRequest)

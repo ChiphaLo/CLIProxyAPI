@@ -373,3 +373,23 @@ func TestExpandRecognizedResponsesCompactionCapsules_PreservesForeign(t *testing
 		t.Fatal("expected error for corrupted CPA compaction capsule, got nil")
 	}
 }
+
+func TestResponsesCompactionEscapedDiscriminators(t *testing.T) {
+	trigger := []byte(`{"input":[{"type":"compaction_\u0074rigger"}]}`)
+	if !HasResponsesCompactionTrigger(trigger) {
+		t.Fatal("escaped trigger was not detected")
+	}
+	history := []byte(`{"input":[{"type":"message","role":"user","content":"keep"},{"type":"\u0063ompaction","encrypted_content":"foreign"}]}`)
+	if !HasResponsesCompactionItem(history) {
+		t.Fatal("escaped compaction was not detected")
+	}
+	req := cliproxyexecutor.Request{Payload: history}
+	opts := cliproxyexecutor.Options{OriginalRequest: history}
+	if err := ExpandResponsesCompactionCapsules(&req, &opts, "claude"); err != nil {
+		t.Fatal(err)
+	}
+	const want = `{"input":[{"type":"message","role":"user","content":"keep"}]}`
+	if string(req.Payload) != want || string(opts.OriginalRequest) != want {
+		t.Fatalf("foreign compaction was not stripped from both payloads: %q / %q", req.Payload, opts.OriginalRequest)
+	}
+}

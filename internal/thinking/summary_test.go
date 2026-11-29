@@ -2,6 +2,7 @@ package thinking
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
@@ -290,5 +291,27 @@ func TestApplySummaryConfig_UnspecifiedLeavesBodyUnchanged(t *testing.T) {
 	body := []byte(`{"thinking":{"type":"adaptive"}}`)
 	if got := ApplySummaryConfig(body, "claude", SummaryConfig{}); !bytes.Equal(got, body) {
 		t.Fatalf("unspecified summary changed body: got %s, want %s", got, body)
+	}
+}
+
+func TestOpenAISummaryLargeDocAliases(t *testing.T) {
+	history := `{"messages":[{"role":"user","content":"` + strings.Repeat("x", 80<<10) + `"}]`
+	for _, tc := range []struct {
+		fields string
+		want   SummaryConfig
+	}{
+		{fields: `}`},
+		{fields: `,"include_reasoning":false}`, want: SummaryConfig{Mode: SummaryDisabled}},
+		{fields: `,"generation_config":{},"generation_config":{"thinking_config":{"includeThoughts":true}}}`, want: SummaryConfig{Mode: SummaryEnabled, Detail: "auto"}},
+		{fields: `,"e\u0078tra_body":{"google":{"thinking_config":{"include_thoughts":false}}},"reasoning":{"summary":"detailed"}}`, want: SummaryConfig{Mode: SummaryDisabled}},
+	} {
+		raw := history + tc.fields
+		doc := ojson.NewDocString(raw)
+		if got := ExtractExplicitSummaryConfigDoc(doc, "openai"); got != tc.want {
+			t.Errorf("Doc fields %s: got %+v, want %+v", tc.fields, got, tc.want)
+		}
+		if got := ExtractExplicitSummaryConfig([]byte(raw), "openai"); got != tc.want {
+			t.Errorf("raw fields %s: got %+v, want %+v", tc.fields, got, tc.want)
+		}
 	}
 }
