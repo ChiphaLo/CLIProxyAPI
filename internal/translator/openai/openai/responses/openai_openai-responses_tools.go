@@ -15,13 +15,14 @@ import (
 // their declared name and the owning namespace, so reverse translation can
 // restore the split identity.
 type responsesToolDeclaration struct {
-	tool      ojson.Result
-	chatName  string
-	localName string
-	namespace string
-	custom    bool
-	shell     bool
-	search    bool // client tool_search, bridged as a function
+	tool       ojson.Result
+	chatName   string
+	localName  string
+	namespace  string
+	custom     bool
+	shell      bool
+	search     bool // client tool_search, bridged as a function
+	applyPatch bool
 }
 
 // walkResponsesToolDeclarations visits the tool declarations of a Responses
@@ -282,7 +283,7 @@ func convertResponsesCustomToolToOpenAIChat(tool ojson.Result, overrideName stri
 // isApplyPatch resolves only the original winning custom declaration.
 func (idx *responsesToolIndex) isApplyPatch(name string) bool {
 	d, ok := idx.byChat[name]
-	return ok && d.custom && applypatch.IsCustomTool(d.tool)
+	return ok && d.applyPatch
 }
 
 func convertResponsesFunctionToolToOpenAIChat(tool ojson.Result, overrideName string) ([]byte, bool) {

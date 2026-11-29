@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
+	applypatch "github.com/router-for-me/CLIProxyAPI/v8/internal/client/codex/apply-patch"
 	translatorcommon "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/common"
 )
 
@@ -25,6 +26,16 @@ type responsesToolIndex struct {
 }
 
 func newResponsesToolIndex(root ojson.Result) *responsesToolIndex {
+	return buildResponsesToolIndex(root, false)
+}
+
+// newResponsesStreamToolIndex retains only the data needed after the first
+// streaming frame. No field of the index should reference the request buffer.
+func newResponsesStreamToolIndex(root ojson.Result) *responsesToolIndex {
+	return buildResponsesToolIndex(root, true)
+}
+
+func buildResponsesToolIndex(root ojson.Result, detached bool) *responsesToolIndex {
 	idx := &responsesToolIndex{
 		byChat:     make(map[string]responsesToolDeclaration),
 		byIdentity: make(map[responsesToolIdentity]string),
@@ -33,7 +44,15 @@ func newResponsesToolIndex(root ojson.Result) *responsesToolIndex {
 		custom:     make(map[string]struct{}),
 	}
 	walkResponsesToolDeclarations(root, func(d responsesToolDeclaration) bool {
-		idx.declarations = append(idx.declarations, d)
+		d.applyPatch = d.custom && applypatch.IsCustomTool(d.tool)
+		if detached {
+			d.chatName = strings.Clone(d.chatName)
+			d.localName = strings.Clone(d.localName)
+			d.namespace = strings.Clone(d.namespace)
+			d.tool = ojson.Result{}
+		} else {
+			idx.declarations = append(idx.declarations, d)
+		}
 		identity := responsesToolIdentity{d.namespace, d.localName}
 		if _, exists := idx.byIdentity[identity]; !exists {
 			idx.byIdentity[identity] = d.chatName

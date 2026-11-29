@@ -457,8 +457,8 @@ func ConvertOpenAIChatCompletionsResponseToOpenAIResponses(ctx context.Context, 
 
 	rawJSON = bytes.TrimSpace(rawJSON)
 	if !st.RequestInitialized {
-		requestRoot := util.ParseGJSONBytesNoCopy(bytes.Clone(pickRequestJSON(originalRequestRawJSON, requestRawJSON)))
-		st.ToolIndex = newResponsesToolIndex(requestRoot)
+		requestRoot := util.ParseGJSONBytesNoCopy(pickRequestJSON(originalRequestRawJSON, requestRawJSON))
+		st.ToolIndex = newResponsesStreamToolIndex(requestRoot)
 		st.RequestEcho = extractResponsesRequestEcho(requestRoot)
 		st.RequestInitialized = true
 	}

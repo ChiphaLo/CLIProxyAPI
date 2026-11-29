@@ -1692,6 +1692,22 @@ func applyPatchChatEvents(t *testing.T, chunks [][]byte) []ojson.Result {
 
 const applyPatchChatRequest = `{"tools":[{"type":"custom","name":"apply_patch","format":{"type":"grammar","syntax":"lark","definition":"start: patch"}}]}`
 
+func TestStreamToolIndexDetachesRequestStorage(t *testing.T) {
+	body := []byte(`{"input":[{"type":"additional_tools","tools":[{"type":"namespace","name":"editor","tools":[{"type":"custom","name":"apply_patch","format":{"type":"grammar","syntax":"lark","definition":"start: patch"}}]}]}]}`)
+	index := newResponsesStreamToolIndex(util.ParseGJSONBytesNoCopy(body))
+	for i := range body {
+		body[i] = ' '
+	}
+	name := index.namespaceName("editor", "apply_patch")
+	if !index.isApplyPatch(name) {
+		t.Fatal("detached tool index lost apply_patch classification")
+	}
+	d := index.byChat[name]
+	if d.localName != "apply_patch" || d.namespace != "editor" || d.tool.Exists() || len(index.declarations) != 0 {
+		t.Fatal("detached tool index retained raw declarations or lost tool identity")
+	}
+}
+
 func TestApplyPatchChatPreviewBeforeDone(t *testing.T) {
 	request := []byte(applyPatchChatRequest)
 	var param any
