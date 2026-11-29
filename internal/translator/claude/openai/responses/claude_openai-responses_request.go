@@ -1859,12 +1859,16 @@ func isGenericClaudeInputFileMIME(mimeType string) bool {
 	return m == "" || m == "application/octet-stream" || m == "binary/octet-stream"
 }
 
-func isSupportedClaudeDocumentMIME(mimeType string) bool {
-	m := strings.ToLower(strings.TrimSpace(mimeType))
-	if isGenericClaudeInputFileMIME(m) {
+// isAllowedClaudeResponsesDocumentMIME includes the fork's legacy DOCX
+// passthrough for compatible upstreams. Native Anthropic does not promise
+// support for DOCX in a document block.
+func isAllowedClaudeResponsesDocumentMIME(mimeType string) bool {
+	switch strings.ToLower(strings.TrimSpace(mimeType)) {
+	case "application/pdf", "text/plain", "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+		return true
+	default:
 		return false
 	}
-	return m == "application/pdf" || m == "text/plain"
 }
 
 func resolveClaudeInputFileFallbackMIME(part ojson.Result, filename string) string {
@@ -1948,7 +1952,7 @@ func convertResponsesInputFileToClaudeWithMedia(part ojson.Result, media *deferr
 				mediaType = "application/pdf"
 			}
 		}
-		if !isSupportedClaudeDocumentMIME(mediaType) || data == "" {
+		if !isAllowedClaudeResponsesDocumentMIME(mediaType) || data == "" {
 			return nil, false
 		}
 		normalizedMIME := strings.ToLower(strings.TrimSpace(mediaType))
