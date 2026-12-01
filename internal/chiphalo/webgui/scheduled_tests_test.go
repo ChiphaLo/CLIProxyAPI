@@ -68,6 +68,11 @@ func TestScheduledTasksCRUDAndWorker(t *testing.T) {
 	request("POST", "", strings.Replace(enabled, ":1,", ":0.5,", 1), true, true, 400)
 	rows := request("POST", "", disabled, true, true, 200)
 	id := "/" + rows[0].ID
+	rows = request("POST", "", strings.Replace(disabled, ":1,", ":2,", 1), true, true, 200)
+	if len(rows) != 2 || rows[0].ID == rows[1].ID || rows[0].Interval != 1 || rows[1].Interval != 2 || rows[0].Model != rows[1].Model {
+		t.Fatalf("adding another test for the same model replaced the first: %+v", rows)
+	}
+	secondID := rows[1].ID
 	if row, _, err := s.testTasks.claim(now.Add(48 * time.Hour)); err != nil || row.ID != "" {
 		t.Fatal("disabled task was claimed")
 	}
@@ -110,11 +115,11 @@ func TestScheduledTasksCRUDAndWorker(t *testing.T) {
 	if rows[0].Enabled || rows[0].NextAt != 0 || rows[0].Result != "ok" {
 		t.Fatalf("pausing did not preserve the last result: %+v", rows[0])
 	}
-	if rows := request("DELETE", id, "", true, true, 200); len(rows) != 0 {
-		t.Fatal("task was not deleted")
+	if rows := request("DELETE", id, "", true, true, 200); len(rows) != 1 || rows[0].ID != secondID || rows[0].Interval != 2 {
+		t.Fatal("deleting one task did not preserve the other")
 	}
 	restored, err := New(opts)
-	if err != nil || restored.testTasks == nil || len(restored.testTasks.rows) != 0 {
-		t.Fatal("task deletion did not persist")
+	if err != nil || restored.testTasks == nil || len(restored.testTasks.rows) != 1 || restored.testTasks.rows[0].ID != secondID {
+		t.Fatal("remaining task did not persist")
 	}
 }

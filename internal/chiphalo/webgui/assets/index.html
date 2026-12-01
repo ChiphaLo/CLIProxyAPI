@@ -1588,29 +1588,40 @@ async function renderTestTasks(){
       return `<div class="list-row"><div class="grow"><strong>${esc(t.model)}</strong> <span class="badge ${t.enabled?"ok":""}">${t.enabled?"运行中":"已停用"}</span><p class="muted">每 ${fmt(t.interval_minutes)} 分钟 · 下次：${esc(when(t.next_at))}</p><p class="muted">最近：${status} · ${esc(details)}</p></div><button type="button" class="btn btn-secondary btn-sm" data-test-edit="${esc(t.id)}">编辑</button><button type="button" class="btn btn-secondary btn-sm" data-test-delete="${esc(t.id)}">删除</button></div>`;
     }).join("")||'<div class="empty">暂无自动测试任务</div>';
   }
-  panel.innerHTML=`<div class="row"><h3 class="grow">测试任务</h3><button type="button" class="btn btn-secondary btn-sm" data-test-refresh>刷新结果</button></div>
+  panel.innerHTML=`<div class="row"><h3 class="grow">测试任务</h3><button type="button" class="btn btn-secondary btn-sm" data-test-refresh>刷新结果</button><button type="button" class="btn btn-primary btn-sm" data-test-add aria-controls="testTaskForm" aria-expanded="false">新增任务</button></div>
     <p class="muted">启用后即使关闭网页也会运行。真实调用可能消耗上游额度或产生费用。</p>
-    <div class="list" data-test-list></div>
-    <form data-test-form>
-      <h3 data-test-form-title>添加任务</h3>
+    <form id="testTaskForm" data-test-form hidden>
+      <h3 data-test-form-title>新增任务</h3>
       <div class="field"><label for="testTaskModel">模型</label><select id="testTaskModel" class="form-input" required></select></div>
       <div class="field"><label for="testTaskInterval">间隔（分钟）</label><input id="testTaskInterval" class="form-input" type="number" min="1" max="43200" step="1" value="60" required></div>
-      <div class="row"><label class="grow"><input type="checkbox" id="testTaskEnabled"> 启用</label><button type="button" class="btn btn-secondary" data-test-cancel hidden>取消编辑</button><button type="submit" class="btn btn-primary">保存任务</button></div>
-      <p class="muted" role="status" data-test-error></p>
-    </form>`;
-  const form=panel.querySelector("[data-test-form]"), model=form.querySelector("#testTaskModel"), interval=form.querySelector("#testTaskInterval"), enabled=form.querySelector("#testTaskEnabled"), submit=form.querySelector('button[type="submit"]'), error=form.querySelector("[data-test-error]"), cancel=panel.querySelector("[data-test-cancel]");
-  let busy=false;
-  function edit(t){
+      <div class="row"><label class="grow"><input type="checkbox" id="testTaskEnabled"> 启用</label><button type="button" class="btn btn-secondary" data-test-cancel>取消</button><button type="submit" class="btn btn-primary">创建任务</button></div>
+    </form>
+    <p class="muted" role="status" data-test-error></p>
+    <div class="list" data-test-list></div>`;
+  const form=panel.querySelector("[data-test-form]"), model=form.querySelector("#testTaskModel"), interval=form.querySelector("#testTaskInterval"), enabled=form.querySelector("#testTaskEnabled"), submit=form.querySelector('button[type="submit"]'), error=panel.querySelector("[data-test-error]"), cancel=panel.querySelector("[data-test-cancel]"), add=panel.querySelector("[data-test-add]");
+  let busy=false, formTrigger=null;
+  function openForm(t,trigger){
     editing=t?.id||"";
-    panel.querySelector("[data-test-form-title]").textContent=editing?"编辑任务":"添加任务";
+    formTrigger=trigger;
+    panel.querySelector("[data-test-form-title]").textContent=editing?"编辑任务":"新增任务";
+    submit.textContent=editing?"保存修改":"创建任务";
     const ids=t?.model&&!models.includes(t.model)?[t.model,...models]:models;
     model.replaceChildren(new Option(ids.length?"请选择模型":"模型列表暂不可用",""),...ids.map(id=>new Option(id,id)));
     model.value=t?.model||"";
     interval.value=t?.interval_minutes||60;
     enabled.checked=t?.enabled||false;
     submit.disabled=!ids.length;
-    cancel.hidden=!editing;
     error.textContent="";
+    form.hidden=false;
+    add.setAttribute("aria-expanded",String(!editing));
+    model.focus();
+  }
+  function closeForm(){
+    editing="";
+    form.hidden=true;
+    add.setAttribute("aria-expanded","false");
+    (formTrigger?.isConnected?formTrigger:add).focus();
+    formTrigger=null;
   }
   async function save(button, work){
     if(busy) return;
@@ -1628,24 +1639,28 @@ async function renderTestTasks(){
     }
     return false;
   }
+  add.onclick=()=>{ if(!busy) openForm(null,add); };
   panel.querySelector("[data-test-refresh]").onclick=e=>save(e.currentTarget,()=>api("/test-tasks"));
   panel.querySelector("[data-test-list]").onclick=async e=>{
     const button=e.target.closest("button");
     if(!button||busy) return;
-    if(button.dataset.testEdit) edit(tasks.find(t=>t.id===button.dataset.testEdit));
+    if(button.dataset.testEdit){
+      const task=tasks.find(t=>t.id===button.dataset.testEdit);
+      if(task) openForm(task,button);
+      return;
+    }
     const id=button.dataset.testDelete;
     if(id&&window.confirm("删除这项自动测试任务？")){
-      if(await save(button,()=>api("/test-tasks/"+encodeURIComponent(id),{method:"DELETE"}))&&editing===id) edit(null);
+      if(await save(button,()=>api("/test-tasks/"+encodeURIComponent(id),{method:"DELETE"}))&&editing===id) closeForm();
     }
   };
-  cancel.onclick=()=>{ if(!busy) edit(null); };
+  cancel.onclick=()=>{ if(!busy){ error.textContent=""; closeForm(); } };
   form.onsubmit=async e=>{
     e.preventDefault();
     const path="/test-tasks"+(editing?"/"+encodeURIComponent(editing):"");
-    if(await save(submit,()=>api(path,{method:editing?"PUT":"POST",body:JSON.stringify({model:model.value,interval_minutes:Number(interval.value),enabled:enabled.checked})}))) edit(null);
+    if(await save(submit,()=>api(path,{method:editing?"PUT":"POST",body:JSON.stringify({model:model.value,interval_minutes:Number(interval.value),enabled:enabled.checked})}))) closeForm();
   };
   renderList();
-  edit(null);
 }
 
 async function renderOverview(){
