@@ -816,6 +816,10 @@ func (m *Manager) updateInternalLockedWithOptions(ctx context.Context, base, aut
 	persistMetaMint := (mode == updateModePrepare || mode == updateModeRefresh) && strings.EqualFold(strings.TrimSpace(auth.Provider), "meta")
 	if errPersist := m.persistLocked(ctx, auth); errPersist != nil {
 		// A minted Meta key must reach the store before requests can use it.
+		if isCodexReauthorization(ctx) {
+			m.mu.Unlock()
+			return nil, false, baseSuperseded, false, fmt.Errorf("persist Codex reauthorization: %w", errPersist)
+		}
 		if persistMetaMint {
 			m.mu.Unlock()
 			return nil, false, baseSuperseded, false, fmt.Errorf("persist meta auth: %w", errPersist)

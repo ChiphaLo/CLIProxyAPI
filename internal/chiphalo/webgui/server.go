@@ -337,6 +337,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.apply(w, r)
 	case path == "/api/codex-accounts/models" && r.Method == "GET":
 		s.forward(w, r, "codex_account_models", map[string]any{"account_id": r.URL.Query().Get("account_id")})
+	case path == "/api/codex-accounts/reauthorize":
+		if r.Method != "POST" {
+			w.Header().Set("Allow", http.MethodPost)
+			reject(w, 405, "method not allowed")
+			return
+		}
+		s.forward(w, r, "codex_reauthorization", body)
 	case path == "/api/codex-accounts" && r.Method == "GET":
 		s.forward(w, r, "codex_accounts", nil)
 	case path == "/api/codex-accounts" && r.Method == "PUT":

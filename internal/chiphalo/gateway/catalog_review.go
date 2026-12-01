@@ -24,8 +24,9 @@ import (
 )
 
 type CatalogActions struct {
-	Reload            func(context.Context) error
-	AllowResetConsume bool
+	Reload                    func(context.Context) error
+	AllowResetConsume         bool
+	AllowCodexReauthorization bool
 }
 
 func catalogHash(raw []byte) string { value := sha256.Sum256(raw); return hex.EncodeToString(value[:]) }

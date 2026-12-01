@@ -2332,6 +2332,13 @@ function openCodexAccountEditor(id,cx){
   s.innerHTML=`<div class="provider-editor" data-codex-editor="${esc(id)}">
     <div class="provider-editor-head"><div class="grow"><h3>${esc(a.name||a.prefix)} · Codex</h3></div><button type="button" class="switch ${a.enabled?'on':''}" data-codex-enabled aria-label="启用账号" aria-checked="${!!a.enabled}"></button></div>
     <div class="form-grid"><div class="field"><label class="form-label">名称</label><input class="form-input" data-codex-name maxlength="80" value="${esc(a.name)}"></div><div class="field"><label class="form-label">账号来源</label><input class="form-input" value="${esc(a.prefix)}" readonly></div></div>
+    <div><button type="button" class="btn btn-secondary btn-sm" data-codex-reauth>重新授权</button></div>
+    <form data-codex-reauth-form hidden method="post" autocomplete="off">
+      <p class="hint"><a data-codex-auth-link target="_blank" rel="noopener noreferrer">打开 OpenAI 登录</a>（10 分钟内有效）。请使用当前账号；登录后即使 localhost 无法打开，也可复制地址栏的完整地址。</p>
+      <div class="field"><label class="form-label" for="codexOAuthCallback">授权回调地址</label><input id="codexOAuthCallback" class="form-input" type="password" placeholder="http://localhost:1455/auth/callback?…" required maxlength="8192" autocapitalize="none" spellcheck="false"></div>
+      <div style="margin-top:8px"><button type="submit" class="btn btn-primary btn-sm">确认更新凭据</button></div>
+    </form>
+    <div data-codex-reauth-result role="status"></div>
     <div class="divider"></div><div class="row"><h3 class="subhead grow">开放模型</h3><button type="button" class="btn btn-secondary btn-sm" data-codex-fetch>获取 /models</button><button type="button" class="btn btn-secondary btn-sm" data-codex-all>全选</button><button type="button" class="btn btn-secondary btn-sm" data-codex-none>取消全选</button></div>
     <div data-codex-fetch-result aria-live="polite"></div>
     <div class="codex-model-list" data-codex-models></div>
@@ -2341,6 +2348,7 @@ function openCodexAccountEditor(id,cx){
   </div>`;
   $("#sheetBack").classList.add("on");s.classList.add("on");
   const editor=s.querySelector('[data-codex-editor]');
+  bindCodexReauthorization(editor,id);
   const enabled=editor.querySelector('[data-codex-enabled]');enabled.onclick=()=>{a.enabled=!a.enabled;enabled.classList.toggle('on',a.enabled);enabled.setAttribute('aria-checked',String(a.enabled));};
   const publicId=name=>a.prefix==='codex'?name:a.prefix+'/'+name;
   const rows=(a.models||[]).map(m=>({...m,state:'reviewed'}));
@@ -2412,6 +2420,50 @@ function openCodexAccountEditor(id,cx){
     renderProviderPrices(editor,priceProvider,effective);editor.querySelector('[data-codex-prices]').disabled=false;
   }).catch(e=>{if(editor.isConnected)editor.querySelector('[data-role="provider-prices"]').textContent='价格读取失败：'+e.message;});
   editor.querySelector('[data-codex-prices]').onclick=async function(){this.disabled=true;try{prices=await saveProviderPrices(editor,prices);toast('模型价格已保存');}catch(e){toast(e.message,'err');}finally{this.disabled=false;}};
+}
+
+function bindCodexReauthorization(editor,id){
+  const start=editor.querySelector('[data-codex-reauth]'),form=editor.querySelector('[data-codex-reauth-form]');
+  const result=editor.querySelector('[data-codex-reauth-result]'),link=form.querySelector('a'),submit=form.querySelector('button');
+  const messages={
+    invalid_codex_callback:'请粘贴登录后地址栏的完整 localhost 回调地址。',
+    codex_login_expired_or_mismatch:'授权链接已失效或不属于当前账号，请重新生成。',
+    codex_login_wrong_account:'登录的 OpenAI 成员或工作区与当前账号不符，凭据未更新。',
+    codex_token_exchange_failed:'OpenAI 未接受本次授权，请重新生成登录链接。',
+    codex_credential_update_unconfirmed:'未能确认凭据已保存，请检查账号状态。',
+    codex_login_busy:'当前账号正在更新凭据，请稍后重试。'
+  };
+  const active=()=>editor.isConnected&&$("#sheet").classList.contains("on");
+  const post=(action,extra)=>api('/codex-accounts/reauthorize',{method:'POST',body:JSON.stringify({account_id:id,action,...extra})});
+  start.onclick=async()=>{
+    start.disabled=true;form.hidden=true;form.reset();link.removeAttribute('href');result.textContent='正在生成登录链接…';
+    try{
+      const data=await post('start');
+      if(!active())return;
+      const u=new URL(data.url);
+      if(u.origin!=='https://auth.openai.com'||u.pathname!=='/oauth/authorize'||u.username||u.password)throw new Error('invalid_url');
+      link.href=u.href;form.hidden=false;start.textContent='重新生成链接';result.textContent='';
+      link.focus();
+    }catch(e){if(active())result.textContent=messages[e.message]||'暂时无法生成 Codex 授权链接。';}
+    finally{start.disabled=false;}
+  };
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(submit.disabled)return;
+    const callback_url=form.querySelector('input').value.trim();
+    if(!callback_url)return;
+    form.reset();start.disabled=true;submit.disabled=true;result.textContent='正在验证账号并更新凭据…';
+    try{
+      await post('complete',{callback_url});
+      if(!active())return;
+      form.hidden=true;link.removeAttribute('href');start.textContent='重新授权';
+      result.textContent='授权已更新，无需重启。';
+    }catch(e){
+      if(!active())return;
+      if(e.message!=='invalid_codex_callback'){form.hidden=true;link.removeAttribute('href');}
+      result.textContent=messages[e.message]||'未能确认授权结果，请检查账号状态。';
+    }finally{start.disabled=false;submit.disabled=false;}
+  };
 }
 
 function openCodexDetails(cx){
@@ -2619,7 +2671,11 @@ function openKeySheet(existing=null){
   };
   load();
 }
-function closeSheet(){ const s=$("#sheet"); s.classList.remove("on","wide"); $("#sheetBack").classList.remove("on"); }
+function closeSheet(){
+  const s=$("#sheet");
+  if(s.querySelector('[data-codex-reauth-form]'))s.textContent='';
+  s.classList.remove("on","wide"); $("#sheetBack").classList.remove("on");
+}
 $("#sheetBack").onclick=closeSheet;
 
 function localDateTimeValue(ts){

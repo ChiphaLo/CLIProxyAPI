@@ -37,6 +37,10 @@ func (l *LiveProfile) PrivateManagementWithActions(configPath string, manager *c
 	modelReadSlots := make(chan struct{}, 2)
 	catalogSlot := make(chan struct{}, 1)
 	consumeSlot := make(chan struct{}, 1)
+	var reauth *codexReauthorization
+	if actions.AllowCodexReauthorization && manager != nil {
+		reauth = newCodexReauthorization(l, configPath, manager)
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
@@ -45,6 +49,10 @@ func (l *LiveProfile) PrivateManagementWithActions(configPath string, manager *c
 			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "private management unavailable"})
 		}
 		if r.Method != http.MethodGet {
+			if r.Method == http.MethodPost && r.URL.Path == "/codex-reauthorization" && r.URL.RawQuery == "" && reauth != nil {
+				reauth.serve(w, r)
+				return
+			}
 			if r.Method == http.MethodPost && r.URL.Path == "/consume-reset-credit" && r.URL.RawQuery == "" && actions.AllowResetConsume {
 				select {
 				case consumeSlot <- struct{}{}:

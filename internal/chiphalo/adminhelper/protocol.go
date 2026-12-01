@@ -29,7 +29,8 @@ var operations = map[string]bool{
 	"workbuddy_credits": true,
 	"claude_usage":      true,
 	"codex_accounts":    true, "update_codex_account": true, "codex_account_models": true,
-	scheduledTestOp: true,
+	scheduledTestOp:        true,
+	codexReauthorizationOp: true,
 }
 
 type Result map[string]any
@@ -173,6 +174,10 @@ func (s *Service) handle(conn *net.UnixConn, allowedUID uint32) {
 	if op == scheduledTestOp {
 		budget = 30 * time.Second
 		_ = conn.SetWriteDeadline(time.Now().Add(35 * time.Second))
+	}
+	if op == codexReauthorizationOp {
+		budget = 26 * time.Second
+		_ = conn.SetWriteDeadline(time.Now().Add(30 * time.Second))
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), budget)
 	defer cancel()

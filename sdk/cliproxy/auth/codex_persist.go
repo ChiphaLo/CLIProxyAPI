@@ -46,6 +46,9 @@ func PersistCodexAuthFile(ctx context.Context, path string, auth *Auth) (bool, e
 		errRefresh := codex.WithFileLock(path, func() error {
 			existing, errRead := os.ReadFile(path)
 			if errRead != nil {
+				if isCodexReauthorization(ctx) {
+					return fmt.Errorf("reauthorization requires the existing Codex credential file")
+				}
 				if os.IsNotExist(errRead) {
 					if auth.Metadata == nil {
 						auth.Metadata = make(map[string]any)
@@ -59,6 +62,13 @@ func PersistCodexAuthFile(ctx context.Context, path string, auth *Auth) (bool, e
 			var diskMap map[string]any
 			if errUnmarshal := json.Unmarshal(existing, &diskMap); errUnmarshal != nil || diskMap == nil {
 				return fmt.Errorf("auth filestore: invalid refresh source JSON")
+			}
+			if isCodexReauthorization(ctx) {
+				NormalizeCredentialMetadata(diskMap)
+				if !auth.CodexRefreshPatch.CanApplyTo(diskMap) || diskMap["type"] != "codex" ||
+					diskMap["prefix"] != auth.Prefix || diskMap["email"] != auth.Metadata["email"] {
+					return fmt.Errorf("Codex credential changed before reauthorization could be saved")
+				}
 			}
 			merged := auth.CodexRefreshPatch.Apply(diskMap)
 			NormalizeCredentialMetadata(merged)

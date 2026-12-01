@@ -326,11 +326,20 @@ func (r *Registry) Resolve(model, path string) (string, string, error) {
 }
 
 func (r *Registry) ValidateAuth(auth *coreauth.Auth) error {
+	if auth == nil || auth.Disabled || auth.Status == coreauth.StatusDisabled {
+		return fmt.Errorf("selected OAuth credential is missing or disabled")
+	}
+	return r.ValidateCredentialIdentity(auth)
+}
+
+// ValidateCredentialIdentity checks the registered member without changing its
+// enabled state. Reauthorization may update a disabled account in place.
+func (r *Registry) ValidateCredentialIdentity(auth *coreauth.Auth) error {
 	if auth == nil {
 		return fmt.Errorf("selected OAuth credential is missing")
 	}
 	binding, known := r.byAuth[auth.ID]
-	if !known || auth.Provider != "codex" || auth.Prefix != binding.Prefix || auth.Disabled || auth.Status == coreauth.StatusDisabled || auth.Metadata["account_id"] != binding.WorkspaceID {
+	if !known || auth.Provider != "codex" || auth.Prefix != binding.Prefix || auth.Metadata["account_id"] != binding.WorkspaceID {
 		return fmt.Errorf("selected OAuth credential does not match its registered account")
 	}
 	identity, err := credentialIdentity(auth.Metadata)

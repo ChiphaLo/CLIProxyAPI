@@ -261,7 +261,8 @@ func runLegacyCandidate(options candidateOptions) error {
 		if err != nil {
 			return err
 		}
-		server := &http.Server{Handler: live.PrivateManagementWithActions(options.Config, manager, ready, quota.Fetcher{}, gateway.CatalogActions{Reload: service.ReloadReviewedModelCatalog, AllowResetConsume: production}), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 10 * time.Second, MaxHeaderBytes: 8192}
+		actions := gateway.CatalogActions{Reload: service.ReloadReviewedModelCatalog, AllowResetConsume: production, AllowCodexReauthorization: production}
+		server := &http.Server{Handler: live.PrivateManagementWithActions(options.Config, manager, ready, quota.Fetcher{}, actions), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 10 * time.Second, MaxHeaderBytes: 8192}
 		defer func() { _ = server.Close() }()
 		go func() {
 			if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
