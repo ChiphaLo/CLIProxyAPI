@@ -306,6 +306,16 @@ input[type="number"].form-input,input[type="number"].form-input{font-variant-num
   padding:11px var(--space-4);border-top:1px solid var(--separator);
 }
 .list-row:first-child{border-top:none}
+.test-task{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:var(--space-3);
+  padding:12px var(--space-4);border-top:1px solid var(--separator);
+}
+.test-task:first-child{border-top:none}
+.test-task-info{min-width:0;overflow-wrap:anywhere}
+.test-task-title{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px}
+.test-task-title strong{min-width:0}
+.test-task-actions{display:flex;justify-content:flex-end;gap:8px}
+@media (max-width:560px){.test-task{grid-template-columns:minmax(0,1fr)}}
 .row-icon{display:grid;place-items:center;color:var(--text-tertiary)}
 .row-icon svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .row-main{display:flex;flex-direction:column;gap:2px;min-width:0}
@@ -1570,12 +1580,11 @@ async function render(){
 async function renderTestTasks(){
   $("#main").innerHTML='<div class="page"><section class="section" id="testTasks"><p class="muted">加载中…</p></section></div>';
   const panel=$("#testTasks"), current=()=>panel.isConnected&&page==="tests";
-  let models=[], tasks=[], editing="";
+  let models=null, modelRequest=null, tasks=[], editing="";
   try{
-    const [data,catalog]=await Promise.all([api("/test-tasks"),api("/models").catch(()=>null)]);
+    const data=await api("/test-tasks");
     if(!current()) return;
     tasks=data.tasks||[];
-    models=Array.isArray(catalog?.models)?catalog.models:[];
   }catch(e){
     if(current()) panel.textContent=e.message||"无法读取自动测试任务";
     return;
@@ -1584,8 +1593,13 @@ async function renderTestTasks(){
   function renderList(){
     panel.querySelector("[data-test-list]").innerHTML=tasks.map(t=>{
       const status=({running:"测试中",ok:"通过",failed:"失败",interrupted:"已中断"})[t.result]||"未运行";
-      const details=[when(t.last_at),t.http_status?"HTTP "+t.http_status:"",t.duration_ms?t.duration_ms+" ms":"",t.error||""].filter(Boolean).join(" · ");
-      return `<div class="list-row"><div class="grow"><strong>${esc(t.model)}</strong> <span class="badge ${t.enabled?"ok":""}">${t.enabled?"运行中":"已停用"}</span><p class="muted">每 ${fmt(t.interval_minutes)} 分钟 · 下次：${esc(when(t.next_at))}</p><p class="muted">最近：${status} · ${esc(details)}</p></div><button type="button" class="btn btn-secondary btn-sm" data-test-edit="${esc(t.id)}">编辑</button><button type="button" class="btn btn-secondary btn-sm" data-test-delete="${esc(t.id)}">删除</button></div>`;
+      const details=[t.last_at?when(t.last_at):"",t.http_status?"HTTP "+t.http_status:"",t.duration_ms?t.duration_ms+" ms":"",t.error||""].filter(Boolean).join(" · ");
+      return `<div class="test-task">
+        <div class="test-task-info"><div class="test-task-title"><strong>${esc(t.model)}</strong><span class="badge ${t.enabled?"ok":""}">${t.enabled?"已启用":"已停用"}</span></div>
+        <p class="muted">每 ${fmt(t.interval_minutes)} 分钟${t.next_at?" · 下次："+esc(when(t.next_at)):""}</p>
+        <p class="muted">最近：${status}${details?" · "+esc(details):""}</p></div>
+        <div class="test-task-actions"><button type="button" class="btn btn-secondary btn-sm" data-test-edit="${esc(t.id)}">编辑</button><button type="button" class="btn btn-secondary btn-sm" data-test-delete="${esc(t.id)}">删除</button></div>
+      </div>`;
     }).join("")||'<div class="empty">暂无自动测试任务</div>';
   }
   panel.innerHTML=`<div class="row"><h3 class="grow">测试任务</h3><button type="button" class="btn btn-secondary btn-sm" data-test-refresh>刷新结果</button><button type="button" class="btn btn-primary btn-sm" data-test-add aria-controls="testTaskForm" aria-expanded="false">新增任务</button></div>
@@ -1593,30 +1607,62 @@ async function renderTestTasks(){
     <form id="testTaskForm" data-test-form hidden>
       <h3 data-test-form-title>新增任务</h3>
       <div class="field"><label for="testTaskModel">模型</label><select id="testTaskModel" class="form-input" required></select></div>
+      <div class="row" data-test-catalog hidden><span class="muted" role="status" data-test-catalog-status></span><button type="button" class="btn btn-secondary btn-sm" data-test-catalog-retry hidden>重试加载</button></div>
       <div class="field"><label for="testTaskInterval">间隔（分钟）</label><input id="testTaskInterval" class="form-input" type="number" min="1" max="43200" step="1" value="60" required></div>
       <div class="row"><label class="grow"><input type="checkbox" id="testTaskEnabled"> 启用</label><button type="button" class="btn btn-secondary" data-test-cancel>取消</button><button type="submit" class="btn btn-primary">创建任务</button></div>
     </form>
     <p class="muted" role="status" data-test-error></p>
     <div class="list" data-test-list></div>`;
   const form=panel.querySelector("[data-test-form]"), model=form.querySelector("#testTaskModel"), interval=form.querySelector("#testTaskInterval"), enabled=form.querySelector("#testTaskEnabled"), submit=form.querySelector('button[type="submit"]'), error=panel.querySelector("[data-test-error]"), cancel=panel.querySelector("[data-test-cancel]"), add=panel.querySelector("[data-test-add]");
-  let busy=false, formTrigger=null;
+  const catalogState=form.querySelector("[data-test-catalog]"), catalogStatus=form.querySelector("[data-test-catalog-status]"), retry=form.querySelector("[data-test-catalog-retry]");
+  let busy=false, formTrigger=null, editorRevision=0, originalModel="";
+  function showModels(ids,message="",canRetry=false){
+    const selected=model.value||originalModel;
+    const options=originalModel&&!ids.includes(originalModel)?[originalModel,...ids]:ids;
+    model.replaceChildren(new Option("请选择模型",""),...options.map(id=>new Option(id,id)));
+    model.value=options.includes(selected)?selected:"";
+    model.disabled=!options.length;
+    submit.disabled=!model.value||busy;
+    catalogState.hidden=!message;
+    catalogStatus.textContent=message;
+    retry.hidden=!canRetry;
+  }
+  async function loadModels(){
+    const rev=editorRevision;
+    if(models){ showModels(models); return; }
+    showModels([],"正在加载模型…");
+    if(!modelRequest){
+      modelRequest=api("/models").then(data=>{
+        if(!Array.isArray(data.models)||!data.models.length) throw new Error("empty catalog");
+        models=data.models;
+        return models;
+      }).finally(()=>{modelRequest=null;});
+    }
+    try{
+      const ids=await modelRequest;
+      if(current()&&!form.hidden&&rev===editorRevision) showModels(ids);
+    }catch(e){
+      if(current()&&!form.hidden&&rev===editorRevision) showModels([],"模型列表暂不可用",true);
+    }
+  }
   function openForm(t,trigger){
+    editorRevision++;
     editing=t?.id||"";
+    originalModel=t?.model||"";
     formTrigger=trigger;
     panel.querySelector("[data-test-form-title]").textContent=editing?"编辑任务":"新增任务";
     submit.textContent=editing?"保存修改":"创建任务";
-    const ids=t?.model&&!models.includes(t.model)?[t.model,...models]:models;
-    model.replaceChildren(new Option(ids.length?"请选择模型":"模型列表暂不可用",""),...ids.map(id=>new Option(id,id)));
-    model.value=t?.model||"";
+    model.replaceChildren();
     interval.value=t?.interval_minutes||60;
     enabled.checked=t?.enabled||false;
-    submit.disabled=!ids.length;
     error.textContent="";
     form.hidden=false;
     add.setAttribute("aria-expanded",String(!editing));
-    model.focus();
+    loadModels();
+    (model.disabled?interval:model).focus();
   }
   function closeForm(){
+    editorRevision++;
     editing="";
     form.hidden=true;
     add.setAttribute("aria-expanded","false");
@@ -1636,10 +1682,13 @@ async function renderTestTasks(){
     }finally{
       busy=false;
       button.disabled=false;
+      submit.disabled=!model.value;
     }
     return false;
   }
   add.onclick=()=>{ if(!busy) openForm(null,add); };
+  retry.onclick=()=>{ if(!busy) loadModels(); };
+  model.onchange=()=>{ submit.disabled=!model.value||busy; };
   panel.querySelector("[data-test-refresh]").onclick=e=>save(e.currentTarget,()=>api("/test-tasks"));
   panel.querySelector("[data-test-list]").onclick=async e=>{
     const button=e.target.closest("button");
@@ -1657,6 +1706,7 @@ async function renderTestTasks(){
   cancel.onclick=()=>{ if(!busy){ error.textContent=""; closeForm(); } };
   form.onsubmit=async e=>{
     e.preventDefault();
+    if(!model.value||busy) return;
     const path="/test-tasks"+(editing?"/"+encodeURIComponent(editing):"");
     if(await save(submit,()=>api(path,{method:editing?"PUT":"POST",body:JSON.stringify({model:model.value,interval_minutes:Number(interval.value),enabled:enabled.checked})}))) closeForm();
   };
