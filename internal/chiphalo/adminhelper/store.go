@@ -31,6 +31,8 @@ type Service struct {
 	probe           *providerprobe.Fetcher
 	probeSlots      chan struct{}
 	resetSlots      chan struct{}
+	testSlots       chan struct{}
+	testBackend     *HTTPBackend
 	workBuddyAccess string
 	catalogMu       sync.Mutex
 	catalogJob      *catalogJob
@@ -48,7 +50,7 @@ func New(paths Paths) (*Service, error) {
 		}
 		seen[path] = true
 	}
-	return &Service{paths: paths, now: time.Now, gate: make(chan struct{}, 1), probeSlots: make(chan struct{}, 2), resetSlots: make(chan struct{}, 1)}, nil
+	return &Service{paths: paths, now: time.Now, gate: make(chan struct{}, 1), probeSlots: make(chan struct{}, 2), resetSlots: make(chan struct{}, 1), testSlots: make(chan struct{}, 1)}, nil
 }
 
 func (s *Service) dispatch(op string, payload map[string]json.RawMessage) Result {
@@ -57,6 +59,9 @@ func (s *Service) dispatch(op string, payload map[string]json.RawMessage) Result
 	return s.dispatchContext(ctx, op, payload)
 }
 func (s *Service) dispatchContext(ctx context.Context, op string, payload map[string]json.RawMessage) Result {
+	if op == scheduledTestOp {
+		return s.scheduledTest(ctx, payload)
+	}
 	if op == "claude_usage" {
 		if len(payload) != 0 {
 			return failure("Claude usage lookup does not accept parameters")

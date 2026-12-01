@@ -21,6 +21,8 @@ import (
 	"sync"
 	"time"
 
+	log "github.com/sirupsen/logrus"
+
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/chiphalo/adminhelper"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/chiphalo/configbundle"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/chiphalo/privatecontrol"
@@ -56,6 +58,10 @@ func (h UnixHelper) Call(ctx context.Context, op string, payload map[string]any)
 		return nil, errors.New("helper unavailable")
 	}
 	defer func() { _ = conn.Close() }()
+	if op == "run_scheduled_test" {
+		stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+		defer stop()
+	}
 	if deadline, ok := ctx.Deadline(); ok {
 		_ = conn.SetDeadline(deadline)
 	}
@@ -90,6 +96,7 @@ type Options struct {
 	TrustedPeers                        []string
 	Now                                 func() time.Time
 	Resolve                             configbundle.Resolver
+	ScheduledTests                      bool
 }
 type Server struct {
 	options    Options
@@ -100,6 +107,7 @@ type Server struct {
 	resetCache resetCreditCache
 	usageCache usageProjectionCache
 	stateFault func(string) error
+	testTasks  *testTasks
 }
 
 func New(options Options) (*Server, error) {
@@ -132,6 +140,12 @@ func New(options Options) (*Server, error) {
 			return nil, errors.New("only explicit loopback GUI ingress peers supported")
 		}
 		s.trusted[peer.Unmap()] = true
+	}
+	if options.ScheduledTests {
+		s.testTasks, _ = loadTestTasks(filepath.Join(options.Data, "scheduled-tests.json"))
+		if s.testTasks == nil {
+			log.Warn("CPA scheduled tests: task store unavailable; worker disabled")
+		}
 	}
 	return s, nil
 }
@@ -311,6 +325,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.forward(w, r, op, body)
 	case (path == "/api/model" || path == "/api/models") && r.Method == "GET":
 		s.forward(w, r, "gateway_models", nil)
+	case path == "/api/test-tasks":
+		s.scheduledTestsRoute(w, r, "", body)
+	case strings.HasPrefix(path, "/api/test-tasks/") && len(path) > len("/api/test-tasks/"):
+		s.scheduledTestsRoute(w, r, strings.TrimPrefix(path, "/api/test-tasks/"), body)
 	case path == "/api/state" && r.Method == "GET":
 		s.stateResponse(w, r)
 	case path == "/api/status" && r.Method == "GET":

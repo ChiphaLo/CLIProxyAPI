@@ -1482,18 +1482,20 @@ async function login(){
 function enter(){ $("#login").classList.add("done"); $("#app").classList.add("on"); render(); }
 
 /* nav */
-const PAGES=[["overview","概览"],["subs","订阅"],["keys","API Keys"],["usage","用量"]];
+const PAGES=[["overview","概览"],["subs","订阅"],["keys","API Keys"],["usage","用量"],["tests","自动测试"]];
 const PAGE_META={
   overview:{title:"运行概览",subtitle:"网关、上游连接与最近用量状态"},
   subs:{title:"订阅与模型",subtitle:"管理 OpenAI-compatible 上游、模型映射与价格"},
   keys:{title:"访问密钥",subtitle:"签发、停用与撤销下游 API Key"},
   usage:{title:"用量分析",subtitle:"按模型与时间范围检查 Token、费用和请求明细"},
+  tests:{title:"自动测试",subtitle:"定时发送 test message，检查模型可用性"},
 };
 const NAV_ICONS={
   overview:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>',
   subs:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/></svg>',
   keys:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="12" r="3.5"/><path d="M11.5 12H21M18 12v3M15 12v2"/></svg>',
   usage:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V11M10 20V5M16 20v-6M21.5 20H2.5"/></svg>',
+  tests:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
 };
 let page="overview";
 let usageTimer=null, usageLoading=false, usageRefreshPending=false, usageRequestVersion=0, oauthBillingRefreshTimer=null;
@@ -1554,7 +1556,7 @@ async function render(){
   renderNav();
   updatePageChrome();
   clearTimeout(usageTimer); usageTimer=null;
-  const result=page==="overview"?renderOverview():page==="subs"?renderSubs():page==="keys"?renderKeys():renderUsage();
+  const result=page==="overview"?renderOverview():page==="subs"?renderSubs():page==="keys"?renderKeys():page==="tests"?renderTestTasks():renderUsage();
   if(previousPage!==page){
     $("#main .page")?.classList.add("motion-enter");
     const heading=document.querySelector(".page-head");
@@ -1563,6 +1565,87 @@ async function render(){
     heading.classList.add("motion-heading");
   }
   return result;
+}
+
+async function renderTestTasks(){
+  $("#main").innerHTML='<div class="page"><section class="section" id="testTasks"><p class="muted">加载中…</p></section></div>';
+  const panel=$("#testTasks"), current=()=>panel.isConnected&&page==="tests";
+  let models=[], tasks=[], editing="";
+  try{
+    const [data,catalog]=await Promise.all([api("/test-tasks"),api("/models").catch(()=>null)]);
+    if(!current()) return;
+    tasks=data.tasks||[];
+    models=Array.isArray(catalog?.models)?catalog.models:[];
+  }catch(e){
+    if(current()) panel.textContent=e.message||"无法读取自动测试任务";
+    return;
+  }
+  const when=ts=>ts?new Date(ts*1000).toLocaleString():"—";
+  function renderList(){
+    panel.querySelector("[data-test-list]").innerHTML=tasks.map(t=>{
+      const status=({running:"测试中",ok:"通过",failed:"失败",interrupted:"已中断"})[t.result]||"未运行";
+      const details=[when(t.last_at),t.http_status?"HTTP "+t.http_status:"",t.duration_ms?t.duration_ms+" ms":"",t.error||""].filter(Boolean).join(" · ");
+      return `<div class="list-row"><div class="grow"><strong>${esc(t.model)}</strong> <span class="badge ${t.enabled?"ok":""}">${t.enabled?"运行中":"已停用"}</span><p class="muted">每 ${fmt(t.interval_minutes)} 分钟 · 下次：${esc(when(t.next_at))}</p><p class="muted">最近：${status} · ${esc(details)}</p></div><button type="button" class="btn btn-secondary btn-sm" data-test-edit="${esc(t.id)}">编辑</button><button type="button" class="btn btn-secondary btn-sm" data-test-delete="${esc(t.id)}">删除</button></div>`;
+    }).join("")||'<div class="empty">暂无自动测试任务</div>';
+  }
+  panel.innerHTML=`<div class="row"><h3 class="grow">测试任务</h3><button type="button" class="btn btn-secondary btn-sm" data-test-refresh>刷新结果</button></div>
+    <p class="muted">启用后即使关闭网页也会运行。真实调用可能消耗上游额度或产生费用。</p>
+    <div class="list" data-test-list></div>
+    <form data-test-form>
+      <h3 data-test-form-title>添加任务</h3>
+      <div class="field"><label for="testTaskModel">模型</label><select id="testTaskModel" class="form-input" required></select></div>
+      <div class="field"><label for="testTaskInterval">间隔（分钟）</label><input id="testTaskInterval" class="form-input" type="number" min="1" max="43200" step="1" value="60" required></div>
+      <div class="row"><label class="grow"><input type="checkbox" id="testTaskEnabled"> 启用</label><button type="button" class="btn btn-secondary" data-test-cancel hidden>取消编辑</button><button type="submit" class="btn btn-primary">保存任务</button></div>
+      <p class="muted" role="status" data-test-error></p>
+    </form>`;
+  const form=panel.querySelector("[data-test-form]"), model=form.querySelector("#testTaskModel"), interval=form.querySelector("#testTaskInterval"), enabled=form.querySelector("#testTaskEnabled"), submit=form.querySelector('button[type="submit"]'), error=form.querySelector("[data-test-error]"), cancel=panel.querySelector("[data-test-cancel]");
+  let busy=false;
+  function edit(t){
+    editing=t?.id||"";
+    panel.querySelector("[data-test-form-title]").textContent=editing?"编辑任务":"添加任务";
+    const ids=t?.model&&!models.includes(t.model)?[t.model,...models]:models;
+    model.replaceChildren(new Option(ids.length?"请选择模型":"模型列表暂不可用",""),...ids.map(id=>new Option(id,id)));
+    model.value=t?.model||"";
+    interval.value=t?.interval_minutes||60;
+    enabled.checked=t?.enabled||false;
+    submit.disabled=!ids.length;
+    cancel.hidden=!editing;
+    error.textContent="";
+  }
+  async function save(button, work){
+    if(busy) return;
+    busy=true;
+    button.disabled=true;
+    error.textContent="";
+    try{
+      tasks=(await work()).tasks||[];
+      if(current()){ renderList(); return true; }
+    }catch(e){
+      if(current()) error.textContent=e.message||"操作失败";
+    }finally{
+      busy=false;
+      button.disabled=false;
+    }
+    return false;
+  }
+  panel.querySelector("[data-test-refresh]").onclick=e=>save(e.currentTarget,()=>api("/test-tasks"));
+  panel.querySelector("[data-test-list]").onclick=async e=>{
+    const button=e.target.closest("button");
+    if(!button||busy) return;
+    if(button.dataset.testEdit) edit(tasks.find(t=>t.id===button.dataset.testEdit));
+    const id=button.dataset.testDelete;
+    if(id&&window.confirm("删除这项自动测试任务？")){
+      if(await save(button,()=>api("/test-tasks/"+encodeURIComponent(id),{method:"DELETE"}))&&editing===id) edit(null);
+    }
+  };
+  cancel.onclick=()=>{ if(!busy) edit(null); };
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    const path="/test-tasks"+(editing?"/"+encodeURIComponent(editing):"");
+    if(await save(submit,()=>api(path,{method:editing?"PUT":"POST",body:JSON.stringify({model:model.value,interval_minutes:Number(interval.value),enabled:enabled.checked})}))) edit(null);
+  };
+  renderList();
+  edit(null);
 }
 
 async function renderOverview(){

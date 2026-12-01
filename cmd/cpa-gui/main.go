@@ -60,7 +60,7 @@ func run() error {
 		if err := hosting.ConfirmRuntimeOwner(m); err != nil {
 			return err
 		}
-		return serveGUI(webgui.Options{Data: filepath.Join(m.GUIRoot, "data"), Usage: filepath.Join(m.BusinessRoot, "data/usage.jsonl"), Quota: filepath.Join(m.BusinessRoot, "data/oauth-accounts.json"), Exposed: filepath.Join(m.BusinessRoot, "config/exposed-codex-models.json"), Origin: "https://cpa.chipha.de", Helper: webgui.UnixHelper{Path: m.Helper(), UID: 0}, TrustedPeers: m.TrustedPeers}, m.GUIListen)
+		return serveGUI(webgui.Options{Data: filepath.Join(m.GUIRoot, "data"), Usage: filepath.Join(m.BusinessRoot, "data/usage.jsonl"), Quota: filepath.Join(m.BusinessRoot, "data/oauth-accounts.json"), Exposed: filepath.Join(m.BusinessRoot, "config/exposed-codex-models.json"), Origin: "https://cpa.chipha.de", Helper: webgui.UnixHelper{Path: m.Helper(), UID: 0}, TrustedPeers: m.TrustedPeers, ScheduledTests: m.Mode == "production"}, m.GUIListen)
 	}
 	if *adopt || *check {
 		return errors.New("GUI adoption/readiness requires verified hosting")
@@ -103,7 +103,15 @@ func serveGUI(options webgui.Options, listen string) error {
 	}
 	service := &http.Server{Handler: server, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16384}
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer cancel()
+	workerDone := make(chan struct{})
+	go func() {
+		defer close(workerDone)
+		server.RunScheduledTests(ctx)
+	}()
+	defer func() {
+		cancel()
+		<-workerDone
+	}()
 	drained := make(chan error, 1)
 	go func() { <-ctx.Done(); drained <- service.Shutdown(context.Background()) }()
 	err = service.Serve(listener)

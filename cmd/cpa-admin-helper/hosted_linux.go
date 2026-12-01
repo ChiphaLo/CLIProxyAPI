@@ -45,6 +45,11 @@ func serveHosted(ctx context.Context, path string) error {
 	if err := service.EnableInventory(backend); err != nil {
 		return err
 	}
+	if m.Mode == "production" {
+		if err := service.EnableScheduledTests("http://"+m.GatewayListen, filepath.Join(m.BusinessRoot, "gateway.env")); err != nil {
+			return err
+		}
+	}
 	recovery, cancel := context.WithTimeout(ctx, 25*time.Second)
 	err = service.EnableApply(recovery, adminhelper.ApplyOptions{ConfigDir: filepath.Join(m.BusinessRoot, "config"), Transactions: filepath.Join(m.AdminRoot, "transactions"), Backend: backend})
 	cancel()
