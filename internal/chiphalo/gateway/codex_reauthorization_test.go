@@ -61,7 +61,11 @@ func TestCodexReauthorizationBindsMemberAndUpdatesOnlyItsCredential(t *testing.T
 	files.SetBaseDir(live.paths.AuthDir)
 	store := &reauthorizationStore{Store: files}
 	if runtime.GOOS == "linux" {
-		durable, errOpen := durableauth.Open(live.paths.AuthDir, t.TempDir(), files, false)
+		health := filepath.Join(t.TempDir(), "oauth-health")
+		if err := os.Mkdir(health, 0700); err != nil {
+			t.Fatal(err)
+		}
+		durable, errOpen := durableauth.Open(live.paths.AuthDir, health, files, false)
 		if errOpen != nil {
 			t.Fatal(errOpen)
 		}
