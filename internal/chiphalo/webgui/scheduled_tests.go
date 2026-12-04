@@ -250,9 +250,12 @@ func (s *Server) executeTestTask(ctx context.Context, row testTask) {
 	}
 	rows := slices.Clone(t.rows)
 	last := &rows[i]
-	if result["ok"] == true {
+	switch {
+	case err == nil && result["ok"] == true:
 		last.Result = "ok"
-	} else {
+	case err == nil && result["ok"] == false && result["outcome"] == adminhelper.ScheduledTestBudgetLimited && result["http_status"] == float64(http.StatusOK):
+		last.Result = adminhelper.ScheduledTestBudgetLimited
+	default:
 		last.Result = "failed"
 		last.Error, _ = result["error"].(string)
 		if err != nil || last.Error == "" {

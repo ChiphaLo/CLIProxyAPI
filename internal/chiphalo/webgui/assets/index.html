@@ -1592,7 +1592,7 @@ async function renderTestTasks(){
   const when=ts=>ts?new Date(ts*1000).toLocaleString():"—";
   function renderList(){
     panel.querySelector("[data-test-list]").innerHTML=tasks.map(t=>{
-      const status=({running:"测试中",ok:"通过",failed:"失败",interrupted:"已中断"})[t.result]||"未运行";
+      const status=({running:"测试中",ok:"通过",budget_limited:"达到上限，未确认完整输出",failed:"失败",interrupted:"已中断"})[t.result]||"未运行";
       const details=[t.last_at?when(t.last_at):"",t.http_status?"HTTP "+t.http_status:"",t.duration_ms?t.duration_ms+" ms":"",t.error||""].filter(Boolean).join(" · ");
       return `<div class="test-task">
         <div class="test-task-info"><div class="test-task-title"><strong>${esc(t.model)}</strong><span class="badge ${t.enabled?"ok":""}">${t.enabled?"已启用":"已停用"}</span></div>

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/json"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/chiphalo/adminhelper"
 )
 
 type scheduledTestHelper struct {
@@ -121,5 +122,37 @@ func TestScheduledTasksCRUDAndWorker(t *testing.T) {
 	restored, err := New(opts)
 	if err != nil || restored.testTasks == nil || len(restored.testTasks.rows) != 1 || restored.testTasks.rows[0].ID != secondID {
 		t.Fatal("remaining task did not persist")
+	}
+}
+
+func TestScheduledTaskBudgetLimitedResultSurvivesReload(t *testing.T) {
+	fixture, now := fixtureServer(t)
+	opts := fixture.options
+	opts.ScheduledTests = true
+	opts.Helper = probeHelperFunc(func(_ context.Context, _ string, _ map[string]any) (map[string]any, error) {
+		return map[string]any{
+			"ok": false, "outcome": adminhelper.ScheduledTestBudgetLimited,
+			"http_status": float64(200), "duration_ms": float64(1493),
+		}, nil
+	})
+	s, err := New(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := testTask{
+		ID: "0123456789abcdef01234567", LastAt: now.Unix(), Result: "running",
+		NextAt: now.Add(time.Minute).Unix(), testSchedule: testSchedule{Model: "claude/fixture", Interval: 1, Enabled: true},
+	}
+	if err := s.testTasks.save([]testTask{row}); err != nil {
+		t.Fatal(err)
+	}
+	s.executeTestTask(t.Context(), row)
+	reloaded, err := loadTestTasks(s.testTasks.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := reloaded.rows[0]; got.Result != adminhelper.ScheduledTestBudgetLimited ||
+		got.Error != "" || got.HTTPStatus != 200 || got.DurationMS != 1493 || got.NextAt != row.NextAt {
+		t.Fatalf("inconclusive result was lost or scheduled again: %+v", got)
 	}
 }

@@ -17,6 +17,10 @@ import (
 
 const scheduledTestOp = "run_scheduled_test"
 
+// ScheduledTestBudgetLimited is a valid inference response that stopped at a
+// generation limit before the probe could confirm a complete answer.
+const ScheduledTestBudgetLimited = "budget_limited"
+
 // EnableScheduledTests installs an inference client pinned to the local gateway.
 // The GUI cannot supply credentials, origins, paths, or arbitrary request bodies.
 func (s *Service) EnableScheduledTests(origin, env string) error {
@@ -105,12 +109,26 @@ func (b *HTTPBackend) runScheduledTest(ctx context.Context, model string) Result
 	const limit = 256 * 1024
 	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	var response struct {
-		ID     string          `json:"id"`
-		Status string          `json:"status"`
-		Error  json.RawMessage `json:"error"`
+		ID                string          `json:"id"`
+		Status            string          `json:"status"`
+		Error             json.RawMessage `json:"error"`
+		IncompleteDetails struct {
+			Reason string `json:"reason"`
+		} `json:"incomplete_details"`
 	}
 	if err != nil || len(body) > limit || json.Unmarshal(body, &response) != nil || response.ID == "" || len(response.Error) > 0 && string(response.Error) != "null" {
 		return result("invalid Responses result")
+	}
+	if response.Status == "incomplete" {
+		switch response.IncompleteDetails.Reason {
+		case "max_output_tokens":
+			out := result("")
+			out["ok"] = false
+			out["outcome"] = ScheduledTestBudgetLimited
+			return out
+		case "content_filter":
+			return result("Responses request stopped by content filter")
+		}
 	}
 	if response.Status != "completed" {
 		return result("Responses request did not complete")

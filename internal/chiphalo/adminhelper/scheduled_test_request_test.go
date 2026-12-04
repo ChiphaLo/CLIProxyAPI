@@ -32,6 +32,12 @@ func TestScheduledRequestThroughLocalGateway(t *testing.T) {
 				_, _ = w.Write([]byte(`{"error":"must not surface raw body"}`))
 			case 201:
 				_, _ = w.Write([]byte(`{"id":"resp_incomplete","status":"incomplete"}`))
+			case 202:
+				_, _ = w.Write([]byte(`{"id":"resp_limit","status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"output":[],"usage":{"output_tokens":64,"output_tokens_details":{"reasoning_tokens":64}}}`))
+			case 203:
+				_, _ = w.Write([]byte(`{"id":"resp_filter","status":"incomplete","incomplete_details":{"reason":"content_filter"}}`))
+			case 204:
+				_, _ = w.Write([]byte(`{"id":"resp_failed","status":"failed","incomplete_details":{"reason":"max_output_tokens"},"error":{"code":"upstream_error"}}`))
 			case 302:
 				http.Redirect(w, r, "/redirect", http.StatusFound)
 			default:
@@ -79,5 +85,17 @@ func TestScheduledRequestThroughLocalGateway(t *testing.T) {
 	response.Store(302)
 	if v := s.dispatch(scheduledTestOp, payload); v["ok"] != false || posts.Load() != 4 {
 		t.Fatalf("redirect mishandled: %v", v)
+	}
+	response.Store(202)
+	if v := s.dispatch(scheduledTestOp, payload); v["ok"] != false || v["outcome"] != ScheduledTestBudgetLimited || v["http_status"] != 200 || posts.Load() != 5 {
+		t.Fatalf("truncated reasoning was not recorded as a single inconclusive probe: %v", v)
+	}
+	response.Store(203)
+	if v := s.dispatch(scheduledTestOp, payload); v["ok"] != false || v["outcome"] != nil || v["error"] != "Responses request stopped by content filter" {
+		t.Fatalf("filtered response mistaken for budget truncation: %v", v)
+	}
+	response.Store(204)
+	if v := s.dispatch(scheduledTestOp, payload); v["ok"] != false || v["outcome"] != nil || v["error"] != "invalid Responses result" {
+		t.Fatalf("response with an error was not treated as a failure: %v", v)
 	}
 }
