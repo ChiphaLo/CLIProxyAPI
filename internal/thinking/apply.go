@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/MoeForge/moego/ojson"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/antigravitycatalog"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
 	log "github.com/sirupsen/logrus"
@@ -350,7 +351,7 @@ func applyThinkingDocCore(doc *ojson.Doc, docValid bool, sourceBody []byte, mode
 		if log.IsLevelEnabled(log.DebugLevel) && (modelInfo.Thinking != nil || modelInfo.UserDefined) {
 			if config := extractCodexUsageConfigDoc(doc, docValid); hasThinkingConfig(config) {
 				fields := log.Fields{
-					"provider": providerFormat,
+					"provider": providerKey,
 					"model":    modelInfo.ID,
 					"mode":     config.Mode,
 					"budget":   config.Budget,
@@ -427,7 +428,7 @@ func applyThinkingDocCore(doc *ojson.Doc, docValid bool, sourceBody []byte, mode
 			config = ThinkingConfig{Mode: ModeLevel, Level: ThinkingLevel(strings.TrimSpace(suffixResult.RawSuffix))}
 		}
 		log.WithFields(log.Fields{
-			"provider": providerFormat,
+			"provider": providerKey,
 			"model":    model,
 			"mode":     config.Mode,
 			"budget":   config.Budget,
@@ -446,7 +447,7 @@ func applyThinkingDocCore(doc *ojson.Doc, docValid bool, sourceBody []byte, mode
 		}
 		if hasThinkingConfig(config) {
 			log.WithFields(log.Fields{
-				"provider": providerFormat,
+				"provider": providerKey,
 				"model":    modelInfo.ID,
 				"mode":     config.Mode,
 				"budget":   config.Budget,
@@ -497,7 +498,7 @@ func applyThinkingDocCore(doc *ojson.Doc, docValid bool, sourceBody []byte, mode
 	}
 
 	log.WithFields(log.Fields{
-		"provider": providerFormat,
+		"provider": providerKey,
 		"model":    modelInfo.ID,
 		"mode":     validated.Mode,
 		"budget":   validated.Budget,
@@ -654,7 +655,7 @@ func applyUserDefinedModelDoc(doc *ojson.Doc, docValid bool, modelInfo *registry
 	if suffixResult.HasSuffix {
 		config = parseSuffixToConfig(suffixResult.RawSuffix, toFormat, modelID)
 		log.WithFields(log.Fields{
-			"provider": toFormat,
+			"provider": providerKey,
 			"model":    modelID,
 			"mode":     config.Mode,
 			"budget":   config.Budget,
@@ -670,7 +671,7 @@ func applyUserDefinedModelDoc(doc *ojson.Doc, docValid bool, modelInfo *registry
 		}
 		if hasThinkingConfig(config) {
 			log.WithFields(log.Fields{
-				"provider": toFormat,
+				"provider": providerKey,
 				"model":    modelID,
 				"mode":     config.Mode,
 				"budget":   config.Budget,
@@ -705,7 +706,7 @@ func applyUserDefinedModelDoc(doc *ojson.Doc, docValid bool, modelInfo *registry
 		config = normalizeUserDefinedConfig(config, modelInfo, fromFormat, toFormat)
 	}
 	log.WithFields(log.Fields{
-		"provider": toFormat,
+		"provider": providerKey,
 		"model":    modelID,
 		"mode":     config.Mode,
 		"budget":   config.Budget,
@@ -1003,14 +1004,13 @@ func extractGeminiConfigFromGetter(get func(string) ojson.Result, provider strin
 		}
 	}
 
-	var level, budget ojson.Result
+	var budget ojson.Result
 	for _, prefix := range prefixes {
-		if level.Type != ojson.String || strings.TrimSpace(level.String()) == "" {
-			if v := get(prefix + ".thinkingLevel"); v.Type == ojson.String && strings.TrimSpace(v.String()) != "" {
-				level = v
-			} else if v = get(prefix + ".thinking_level"); v.Type == ojson.String && strings.TrimSpace(v.String()) != "" {
-				level = v
-			}
+		if cfg := geminiThinkingLevelConfig(get(prefix + ".thinkingLevel")); hasThinkingConfig(cfg) {
+			return cfg
+		}
+		if cfg := geminiThinkingLevelConfig(get(prefix + ".thinking_level")); hasThinkingConfig(cfg) {
+			return cfg
 		}
 		if budget.Type != ojson.Number {
 			if v := get(prefix + ".thinkingBudget"); v.Type == ojson.Number {
@@ -1020,7 +1020,26 @@ func extractGeminiConfigFromGetter(get func(string) ojson.Result, provider strin
 			}
 		}
 	}
-	return geminiThinkingConfigFromValues(level, budget)
+	return geminiThinkingConfigFromValues(ojson.Result{}, budget)
+}
+
+func geminiThinkingLevelConfig(level ojson.Result) ThinkingConfig {
+	switch level.Type {
+	case ojson.String:
+		return thinkingConfigFromLevelString(level.String())
+	case ojson.Number:
+		code, ok := util.ParseExactJSONInt64(level)
+		if !ok {
+			return ThinkingConfig{}
+		}
+		mapped := antigravitycatalog.NormalizeThinkingLevelInt(code)
+		if mapped == "" {
+			return ThinkingConfig{}
+		}
+		return ThinkingConfig{Mode: ModeLevel, Level: ThinkingLevel(mapped)}
+	default:
+		return ThinkingConfig{}
+	}
 }
 
 func thinkingConfigFromLevelString(raw string) ThinkingConfig {
@@ -1042,10 +1061,8 @@ func thinkingConfigFromLevelString(raw string) ThinkingConfig {
 }
 
 func geminiThinkingConfigFromValues(level, budget ojson.Result) ThinkingConfig {
-	if level.Type == ojson.String {
-		if cfg := thinkingConfigFromLevelString(level.String()); hasThinkingConfig(cfg) {
-			return cfg
-		}
+	if cfg := geminiThinkingLevelConfig(level); hasThinkingConfig(cfg) {
+		return cfg
 	}
 	if budget.Type == ojson.Number {
 		value := int(budget.Int())

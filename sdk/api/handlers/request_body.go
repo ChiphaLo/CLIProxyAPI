@@ -8,6 +8,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -20,6 +21,73 @@ import (
 
 // MaxRequestBodyBytesContextKey stores the configured request body size limit (in bytes) on the Gin context.
 const MaxRequestBodyBytesContextKey = "maxRequestBodyBytes"
+
+// maxRequestBodyPreallocBytes caps initial buffer preallocation from Content-Length
+// to prevent unbounded memory allocation from spoofed headers while covering typical
+// multi-megabyte base64 payloads in a single allocation.
+const maxRequestBodyPreallocBytes = 4 << 20
+
+// ReadRawRequestBody reads the raw HTTP request body without Content-Encoding decoding,
+// preallocating from Content-Length when available to avoid io.ReadAll slice-doubling copies.
+func ReadRawRequestBody(c *gin.Context) ([]byte, error) {
+	if c == nil || c.Request == nil || c.Request.Body == nil {
+		return nil, errors.New("cannot read nil body")
+	}
+	if cached, exists := c.Get(gin.BodyBytesKey); exists {
+		if raw, ok := cached.([]byte); ok && raw != nil {
+			return raw, nil
+		}
+	}
+	maxBytes := c.GetInt64(MaxRequestBodyBytesContextKey)
+	length := c.Request.ContentLength
+	if length > maxRequestBodyPreallocBytes && length <= maxBytes && length <= 64<<20 {
+		// The gateway has admitted this request under an explicit body cap.
+		// Reserve once for large inline attachments instead of growing a slice.
+		var buffer bytes.Buffer
+		buffer.Grow(int(length) + bytes.MinRead)
+		_, err := buffer.ReadFrom(c.Request.Body)
+		return buffer.Bytes(), err
+	}
+	return readAllWithContentLengthHint(c.Request.Body, length, maxBytes)
+}
+
+func readAllWithContentLengthHint(r io.Reader, contentLength, maxBytes int64) ([]byte, error) {
+	if contentLength <= 0 {
+		return io.ReadAll(r)
+	}
+	prealloc := contentLength
+	if maxBytes > 0 && prealloc > maxBytes {
+		prealloc = maxBytes
+	}
+	reserveAfterRead := int64(0)
+	if prealloc > maxRequestBodyPreallocBytes {
+		if prealloc <= 64<<20 {
+			reserveAfterRead = prealloc + 1
+		}
+		prealloc = maxRequestBodyPreallocBytes
+	}
+	// Allocate one extra byte so an exact Content-Length body hits EOF without triggering slice growth.
+	buf := make([]byte, 0, int(prealloc)+1)
+	for {
+		if len(buf) == cap(buf) {
+			if reserveAfterRead > int64(cap(buf)) {
+				// The caller has actually sent the initial buffer. Avoid growing
+				// through every intermediate capacity for admitted attachments.
+				buf = slices.Grow(buf, int(reserveAfterRead)-len(buf))
+			} else {
+				buf = append(buf, 0)[:len(buf)]
+			}
+		}
+		n, err := r.Read(buf[len(buf):cap(buf)])
+		buf = buf[:len(buf)+n]
+		if err != nil {
+			if err == io.EOF {
+				err = nil
+			}
+			return buf, err
+		}
+	}
+}
 
 // ReadRequestBody reads the incoming request body and decodes supported
 // Content-Encoding values before handlers inspect JSON fields.
@@ -41,23 +109,7 @@ func ReadRequestBody(c *gin.Context) (body []byte, bodyErr error) {
 	if c != nil {
 		maxBytes = c.GetInt64(MaxRequestBodyBytesContextKey)
 	}
-	var raw []byte
-	var err error
-	if cached, exists := c.Get(gin.BodyBytesKey); exists {
-		raw, _ = cached.([]byte)
-	}
-	if raw == nil {
-		if c.Request != nil && c.Request.Body != nil && c.Request.ContentLength > 0 && c.Request.ContentLength <= 64<<20 {
-			// Reserve once for ordinary HTTP bodies instead of repeatedly growing
-			// io.ReadAll's buffer across a multi-megabyte inline attachment.
-			var buffer bytes.Buffer
-			buffer.Grow(int(c.Request.ContentLength) + bytes.MinRead)
-			_, err = buffer.ReadFrom(c.Request.Body)
-			raw = buffer.Bytes()
-		} else {
-			raw, err = c.GetRawData()
-		}
-	}
+	raw, err := ReadRawRequestBody(c)
 	if err != nil {
 		return nil, err
 	}

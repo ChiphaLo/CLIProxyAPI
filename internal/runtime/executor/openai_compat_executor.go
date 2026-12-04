@@ -103,6 +103,9 @@ func (e *OpenAICompatExecutor) HttpRequest(ctx context.Context, auth *cliproxyau
 }
 
 func (e *OpenAICompatExecutor) Execute(ctx context.Context, auth *cliproxyauth.Auth, req cliproxyexecutor.Request, opts cliproxyexecutor.Options) (resp cliproxyexecutor.Response, err error) {
+	if opts.SourceFormat == sdktranslator.FormatOpenAIDecisions {
+		return resp, statusErr{code: http.StatusNotFound, msg: "OpenAI-compatible providers do not support Decisions"}
+	}
 	if usesNativeResponses(auth) && opts.Alt == "" {
 		return e.executeNativeResponses(ctx, auth, req, opts)
 	}
@@ -374,6 +377,9 @@ func (e *OpenAICompatExecutor) executeImages(ctx context.Context, auth *cliproxy
 }
 
 func (e *OpenAICompatExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Auth, req cliproxyexecutor.Request, opts cliproxyexecutor.Options) (_ *cliproxyexecutor.StreamResult, err error) {
+	if opts.SourceFormat == sdktranslator.FormatOpenAIDecisions {
+		return nil, statusErr{code: http.StatusBadRequest, msg: "Decisions does not support streaming"}
+	}
 	if usesNativeResponses(auth) && opts.Alt == "" {
 		return e.executeNativeResponsesStream(ctx, auth, req, opts)
 	}
@@ -974,6 +980,9 @@ func (e *OpenAICompatExecutor) executeOpenAICompatResponsesCompactionStream(ctx 
 }
 
 func (e *OpenAICompatExecutor) CountTokens(ctx context.Context, auth *cliproxyauth.Auth, req cliproxyexecutor.Request, opts cliproxyexecutor.Options) (cliproxyexecutor.Response, error) {
+	if opts.SourceFormat == sdktranslator.FormatOpenAIDecisions {
+		return cliproxyexecutor.Response{}, statusErr{code: http.StatusBadRequest, msg: "Decisions does not support token counting"}
+	}
 	if opts.SourceFormat == sdktranslator.FormatOpenAIResponse && opts.Alt != "responses/compact" {
 		if errExpand := helps.ExpandResponsesCompactionCapsules(&req, &opts, e.Identifier()); errExpand != nil {
 			return cliproxyexecutor.Response{}, statusErr{code: http.StatusBadRequest, msg: errExpand.Error()}
@@ -1439,19 +1448,26 @@ func openAICompatStreamDataError(payload []byte, eventName string) (statusErr, b
 }
 
 type statusErr struct {
-	code               int
-	msg                string
-	cause              error
-	retryAfter         *time.Duration
-	requestScoped      bool
-	credentialScoped   bool
-	streamTruncated    bool
-	transientRateLimit bool
-	upstreamCooldown   bool
-	transientTransport bool
-	tosViolation       bool
-	tosAppealURL       string
-	tosAppealURLText   string
+	code                         int
+	msg                          string
+	cause                        error
+	retryAfter                   *time.Duration
+	requestScoped                bool
+	requestStop                  bool
+	credentialScoped             bool
+	unauthorizedRefreshAttempted bool
+	alternateTokenUnauthorized   bool
+	unclassifiedUnauthorized     bool
+	terminalUnauthorized         bool
+	streamTruncated              bool
+	transientRateLimit           bool
+	upstreamCooldown             bool
+	transientTransport           bool
+	tosViolation                 bool
+	validationRequired           bool
+	tosPoolPaused                bool
+	tosAppealURL                 string
+	tosAppealURLText             string
 	// diagnostic is a content-free detail for logs only; it never reaches clients.
 	diagnostic string
 }
@@ -1462,10 +1478,15 @@ func (e statusErr) Error() string {
 	}
 	return fmt.Sprintf("status %d", e.code)
 }
-func (e statusErr) Unwrap() error              { return e.cause }
-func (e statusErr) StatusCode() int            { return e.code }
-func (e statusErr) RetryAfter() *time.Duration { return e.retryAfter }
-func (e statusErr) IsCredentialScoped() bool   { return e.credentialScoped }
+func (e statusErr) Unwrap() error                        { return e.cause }
+func (e statusErr) StatusCode() int                      { return e.code }
+func (e statusErr) RetryAfter() *time.Duration           { return e.retryAfter }
+func (e statusErr) IsRequestStop() bool                  { return e.requestStop }
+func (e statusErr) IsCredentialScoped() bool             { return e.credentialScoped }
+func (e statusErr) IsUnauthorizedRefreshAttempted() bool { return e.unauthorizedRefreshAttempted }
+func (e statusErr) IsAlternateTokenUnauthorized() bool   { return e.alternateTokenUnauthorized }
+func (e statusErr) IsUnclassifiedUnauthorized() bool     { return e.unclassifiedUnauthorized }
+func (e statusErr) IsTerminalUnauthorized() bool         { return e.terminalUnauthorized }
 
 // IsRequestScoped prevents replaying an already-decided downstream cooldown.
 // The inner gateway owns credential availability; do not invent a second quota.
@@ -1487,6 +1508,10 @@ func (e statusErr) IsTransientRateLimit() bool { return e.transientRateLimit }
 // than cool it, so sibling credentials are not hammered during a sweep.
 func (e statusErr) IsTerminalTOSViolation() bool { return e.tosViolation }
 
+// IsAntigravityTOSPoolPaused marks the local protective 503 error returned
+// while the Antigravity pool is paused after a TOS_VIOLATION.
+func (e statusErr) IsAntigravityTOSPoolPaused() bool { return e.tosPoolPaused }
+
 // TOSAppealMetadata exposes the operator-facing appeal detail extracted from
 // the ErrorInfo metadata so the conductor can persist it on the auth record.
 func (e statusErr) TOSAppealMetadata() map[string]string {
@@ -1506,6 +1531,12 @@ func (e statusErr) TOSAppealMetadata() map[string]string {
 func (e statusErr) ErrorCode() string {
 	if e.tosViolation {
 		return "tos_violation"
+	}
+	if e.validationRequired {
+		return "validation_required"
+	}
+	if e.tosPoolPaused {
+		return cliproxyauth.ErrorCodeAntigravityTOSPoolPaused
 	}
 	if e.transientTransport {
 		return cliproxyauth.ErrorCodeTransientTransport

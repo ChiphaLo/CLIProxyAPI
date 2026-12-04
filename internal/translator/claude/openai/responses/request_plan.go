@@ -17,6 +17,7 @@ type responsesRequestPlan struct {
 	Descriptors          []responsesToolDescriptor
 	HistoryIdentities    []string
 	ToolResults          map[string]ojson.Result
+	ReservedToolIDs      map[string]struct{}
 	ResizeNotices        map[int]string
 	WebSearch            responsesWebSearchHistory
 }
@@ -56,8 +57,19 @@ func newResponsesRequestPlan(root ojson.Result, model string, search bool) respo
 	sources = append(sources, discovered...)
 	p.Descriptors = responsesToolDescriptorsFromSources(sources, search)
 	p.InputItems = common.NormalizeResponsesToolCallOutputs(p.RawItems)
+	p.ReservedToolIDs = map[string]struct{}{}
 	for _, item := range p.InputItems {
 		switch item.Get("type").String() {
+		case "function_call", "custom_tool_call":
+			rawID := common.ExtractResponsesCallID(item)
+			if rawID != "" && util.SanitizeClaudeToolID(rawID) == rawID {
+				p.ReservedToolIDs[rawID] = struct{}{}
+			}
+		case "tool_search_call":
+			rawID := strings.TrimSpace(item.Get("call_id").String())
+			if rawID != "" && strings.TrimSpace(item.Get("execution").String()) == "client" && util.SanitizeClaudeToolID(rawID) == rawID {
+				p.ReservedToolIDs[rawID] = struct{}{}
+			}
 		case "function_call_output", "custom_tool_call_output":
 			if id := common.ExtractResponsesCallID(item); id != "" {
 				p.ToolResults[id] = item
