@@ -40,7 +40,7 @@ func TestWorkBuddyCreditRouteRequiresLoginAndReadsOnly(t *testing.T) {
 }
 
 func TestWorkBuddyPanelRemainsIndependentFromOAuthAndReset(t *testing.T) {
-	for _, expected := range []string{"id=\"workbuddyCreditsPanel\"", "loadWorkBuddyCredits(workbuddyPanel)", "api('/workbuddy-credits')", "上游剩余积分", "不按 0 积分处理", "刷新显示只重新读取插件缓存"} {
+	for _, expected := range []string{"id=\"workbuddyCreditsPanel\"", "loadWorkBuddyCredits(workbuddyPanel)", "api('/workbuddy-credits')", "上游剩余积分", "data-workbuddy-refresh"} {
 		if !strings.Contains(string(index), expected) {
 			t.Fatalf("missing WorkBuddy UI behavior: %s", expected)
 		}

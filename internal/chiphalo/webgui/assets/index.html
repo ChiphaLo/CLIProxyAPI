@@ -289,10 +289,7 @@ input[type="number"].form-input,input[type="number"].form-input{font-variant-num
 }
 
 /* --------------------------------------------------------------- overview */
-.page-overview{gap:var(--space-6)}
-.overview-grid{display:grid;gap:var(--space-6) var(--space-7);grid-template-columns:minmax(0,1fr)}
 @media (min-width:1180px){
-  .overview-grid{grid-template-columns:minmax(0,1fr) 330px;align-items:start}
 }
 .panel{display:flex;flex-direction:column;gap:var(--space-3);min-width:0}
 .panel-head{display:flex;align-items:baseline;gap:10px}
@@ -900,30 +897,16 @@ select.form-input,select{
 .notice{display:flex;gap:9px;align-items:flex-start;padding:12px 14px;margin-bottom:4px;border:1px solid var(--separator);border-left:3px solid var(--warning);border-radius:var(--radius-md);background:var(--warning-tint);font-size:12.5px;line-height:1.55}
 
 /* Overview: one grouped status matrix + one compact activity summary. */
-.page-overview{gap:0}
-.overview-grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;align-items:start;gap:24px}
 .panel{display:flex;flex-direction:column;gap:12px;min-width:0}
 .list,.kv,.datagrid,.table-wrap,.chart-panel,#oauthAccountsPanel>.oauth-panel{
   border:1px solid var(--separator);border-radius:var(--radius-lg);background:var(--surface);box-shadow:var(--shadow-1);
 }
-.page-overview .list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));overflow:hidden}
-.page-overview .list-row{
-  display:grid;grid-template-columns:28px minmax(0,1fr) auto;grid-template-rows:auto auto;align-items:center;gap:4px 10px;
-  min-height:104px;padding:16px;border-top:0;border-left:1px solid var(--separator);border-bottom:1px solid var(--separator);
-}
-.page-overview .list-row:nth-child(3n+1){border-left:0}
-.page-overview .list-row:nth-last-child(-n+3){border-bottom:0}
 .row-icon{display:grid;place-items:center;color:var(--text-tertiary)}
 .row-icon svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .row-main{display:flex;flex-direction:column;gap:2px;min-width:0}
 .row-title{font-size:13.5px;font-weight:620;color:var(--text)}
 .row-sub{font-size:11.5px;color:var(--text-tertiary);overflow-wrap:anywhere}
 .row-value{grid-column:2;font-size:15px;font-weight:620;font-variant-numeric:tabular-nums;color:var(--text);text-align:left}
-.page-overview .list-row>.state{grid-column:3;grid-row:2}
-.page-overview .kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:hidden}
-.page-overview .kv-row{display:flex;flex-direction:column;gap:5px;min-height:104px;padding:18px;border-top:0;border-left:1px solid var(--separator);border-bottom:1px solid var(--separator)}
-.page-overview .kv-row:nth-child(odd){border-left:0}
-.page-overview .kv-row:nth-last-child(-n+2){border-bottom:0}
 .kv-label{font-size:12px;color:var(--text-secondary)}
 .kv-value{font-size:24px;line-height:1.15;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.025em}
 
@@ -1082,11 +1065,6 @@ select.form-input,select{
   .appbar,.sidebar{grid-template-columns:auto minmax(0,1fr);gap:16px;padding-left:20px;padding-right:20px}
   .nav-list{justify-self:end}
   .sidebar-foot{display:none}
-  .page-overview .list{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .page-overview .list-row:nth-child(3n+1){border-left:1px solid var(--separator)}
-  .page-overview .list-row:nth-child(odd){border-left:0}
-  .page-overview .list-row:nth-last-child(-n+3){border-bottom:1px solid var(--separator)}
-  .page-overview .list-row:nth-last-child(-n+2){border-bottom:0}
   .stat-strip{grid-template-columns:repeat(4,minmax(0,1fr))}
   .stat:nth-child(5){border-left:0;border-top:1px solid var(--separator)}
   .stat:nth-child(n+6){border-top:1px solid var(--separator)}
@@ -1100,10 +1078,6 @@ select.form-input,select{
   .nav-item{min-width:108px;flex:1}
   .page-head{padding:28px 22px 18px}
   .page{padding:0 22px 48px}
-  .overview-grid{grid-template-columns:1fr}
-  .page-overview .kv{grid-template-columns:repeat(4,minmax(0,1fr))}
-  .page-overview .kv-row{border-bottom:0;border-left:1px solid var(--separator)}
-  .page-overview .kv-row:first-child{border-left:0}
   .oauth-accounts{grid-template-columns:1fr}
   .oauth-account,.oauth-account:nth-child(odd){border-left:0}
   .subs-cols{grid-template-columns:minmax(220px,1.6fr) 92px 112px 104px 18px}
@@ -1146,13 +1120,6 @@ select.form-input,select{
   #applyBtn{grid-column:2;grid-row:1;align-self:center}
   .page-head-actions:not(:empty)+#applyBtn{grid-row:2}
   .page{padding:0 16px 40px}
-  .page-overview .list{grid-template-columns:1fr}
-  .page-overview .list-row,.page-overview .list-row:nth-child(n){border-left:0;border-bottom:1px solid var(--separator)}
-  .page-overview .list-row:last-child{border-bottom:0}
-  .page-overview .kv{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .page-overview .kv-row{border-bottom:1px solid var(--separator)}
-  .page-overview .kv-row:nth-child(odd){border-left:0}
-  .page-overview .kv-row:nth-last-child(-n+2){border-bottom:0}
   .toolbar{align-items:stretch}
   .toolbar .field{flex:1 1 calc(50% - 8px);max-width:none}
   .toolbar .toolbar-action{width:100%;margin-left:0;justify-content:space-between}
@@ -1215,7 +1182,7 @@ select.form-input,select{
 .motion-nav .nav-item:hover:not(.on){transform:translateY(-1px)}
 .motion-nav .nav-item:active{transform:scale(.97)}
 .motion-enter{animation:motion-page-in var(--motion-page) var(--motion-ease) both}
-.motion-enter>.section,.motion-enter>.overview-grid,.motion-enter>.note{animation:motion-section-in 420ms var(--motion-ease) both}
+.motion-enter>.section,.motion-enter>.note{animation:motion-section-in 420ms var(--motion-ease) both}
 .motion-enter>.section:nth-child(2),.motion-enter>.note{animation-delay:65ms}
 .motion-enter>.section:nth-child(3){animation-delay:105ms}
 @keyframes motion-page-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
@@ -1231,7 +1198,7 @@ select.form-input,select{
 .toast{animation-duration:280ms}
 @media (prefers-reduced-motion:reduce){
   .nav-glide,.motion-nav .nav-item,.datagrid-row,.list-row,.sheet,.sheet-back{transition:none!important}
-  .login-shell,#app.on .appbar,.motion-enter,.motion-enter>.section,.motion-enter>.overview-grid,.motion-enter>.note,.page-head.motion-heading,.sheet.on>h3,.sheet.on>.provider-editor-head{animation:none!important}
+  .login-shell,#app.on .appbar,.motion-enter,.motion-enter>.section,.motion-enter>.note,.page-head.motion-heading,.sheet.on>h3,.sheet.on>.provider-editor-head{animation:none!important}
 }
 @media (forced-colors:active){.nav-glide{border-color:Highlight;background:Highlight}.motion-nav .nav-item.on{color:HighlightText}}
 
@@ -1247,7 +1214,6 @@ select.form-input,select{
       <div class="login-intro">
         <p class="login-kicker">Gateway operations</p>
         <h1>统一管理模型入口与访问策略。</h1>
-        <p>查看网关健康状态，维护上游订阅、API Keys 与用量分析。</p>
       </div>
       <div class="login-facts" aria-label="连接信息">
         <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.4 3 7.8 7.5 9.5 4.5-1.7 7.5-5.1 7.5-9.5V6z"/><path d="m8.5 12 2.2 2.2 4.8-5"/></svg>Cookie 与 CSRF 双重保护</span>
@@ -1257,7 +1223,6 @@ select.form-input,select{
     <div class="login-card">
       <div class="login-brand"><span class="login-mark" aria-hidden="true">cpa</span><span>CPA 控制台</span></div>
       <h2 id="loginTitle">管理员登录</h2>
-      <p class="login-sub">输入管理员密码以继续进入控制中心。</p>
       <form id="loginForm" autocomplete="on" novalidate>
         <div class="field"><label class="form-label" for="loginPass">管理员密码</label><input class="form-input" id="loginPass" type="password" placeholder="输入管理员密码" autocomplete="current-password" required></div>
         <div class="err" id="loginErr" role="alert"></div>
@@ -1280,8 +1245,7 @@ select.form-input,select{
   </header>
   <section class="workspace">
     <header class="page-head">
-      <h1 id="workspaceTitle">运行概览</h1>
-      <span class="page-sub" id="workspaceSubtitle">网关、上游连接与最近用量状态</span>
+      <h1 id="workspaceTitle">订阅与模型</h1>
       <div class="page-head-actions" id="pageActions"></div>
       <button class="btn btn-secondary btn-sm" id="applyBtn" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7 10 17l-5-5"/></svg>应用配置</button>
     </header>
@@ -1492,22 +1456,18 @@ async function login(){
 function enter(){ $("#login").classList.add("done"); $("#app").classList.add("on"); render(); }
 
 /* nav */
-const PAGES=[["overview","概览"],["subs","订阅"],["keys","API Keys"],["usage","用量"],["tests","自动测试"]];
+const PAGES=[["subs","订阅"],["keys","API Keys"],["usage","用量"]];
 const PAGE_META={
-  overview:{title:"运行概览",subtitle:"网关、上游连接与最近用量状态"},
-  subs:{title:"订阅与模型",subtitle:"管理 OpenAI-compatible 上游、模型映射与价格"},
-  keys:{title:"访问密钥",subtitle:"签发、停用与撤销下游 API Key"},
-  usage:{title:"用量分析",subtitle:"按模型与时间范围检查 Token、费用和请求明细"},
-  tests:{title:"自动测试",subtitle:"定时发送 test message，检查模型可用性"},
+  subs:{title:"订阅与模型"},
+  keys:{title:"访问密钥"},
+  usage:{title:"用量分析"},
 };
 const NAV_ICONS={
-  overview:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>',
   subs:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/></svg>',
   keys:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="12" r="3.5"/><path d="M11.5 12H21M18 12v3M15 12v2"/></svg>',
   usage:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V11M10 20V5M16 20v-6M21.5 20H2.5"/></svg>',
-  tests:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
 };
-let page="overview";
+let page="subs";
 let usageTimer=null, usageLoading=false, usageRefreshPending=false, usageRequestVersion=0, oauthBillingRefreshTimer=null;
 const OAUTH_BILLING_POLL_MS=60000;
 const USAGE_SORT_COLUMNS=[
@@ -1551,9 +1511,8 @@ function positionNavGlide(){
 }
 window.addEventListener("resize",positionNavGlide,{passive:true});
 function updatePageChrome(){
-  const meta=PAGE_META[page]||PAGE_META.overview;
+  const meta=PAGE_META[page]||PAGE_META.subs;
   $("#workspaceTitle").textContent=meta.title;
-  $("#workspaceSubtitle").textContent=meta.subtitle;
   $("#pageActions").innerHTML="";
   $("#applyBtn").hidden=page!=="subs";
 }
@@ -1566,7 +1525,7 @@ async function render(){
   renderNav();
   updatePageChrome();
   clearTimeout(usageTimer); usageTimer=null;
-  const result=page==="overview"?renderOverview():page==="subs"?renderSubs():page==="keys"?renderKeys():page==="tests"?renderTestTasks():renderUsage();
+  const result=page==="subs"?renderSubs():page==="keys"?renderKeys():renderUsage();
   if(previousPage!==page){
     $("#main .page")?.classList.add("motion-enter");
     const heading=document.querySelector(".page-head");
@@ -1577,9 +1536,10 @@ async function render(){
   return result;
 }
 
-async function renderTestTasks(){
-  $("#main").innerHTML='<div class="page"><section class="section" id="testTasks"><p class="muted">加载中…</p></section></div>';
-  const panel=$("#testTasks"), current=()=>panel.isConnected&&page==="tests";
+async function renderTestTasks(panel){
+  if(!panel) return;
+  panel.innerHTML='<p class="muted">加载中…</p>';
+  const current=()=>panel.isConnected&&page==="subs";
   let models=null, modelRequest=null, tasks=[], editing="";
   try{
     const data=await api("/test-tasks");
@@ -1602,8 +1562,7 @@ async function renderTestTasks(){
       </div>`;
     }).join("")||'<div class="empty">暂无自动测试任务</div>';
   }
-  panel.innerHTML=`<div class="row"><h3 class="grow">测试任务</h3><button type="button" class="btn btn-secondary btn-sm" data-test-refresh>刷新结果</button><button type="button" class="btn btn-primary btn-sm" data-test-add aria-controls="testTaskForm" aria-expanded="false">新增任务</button></div>
-    <p class="muted">启用后即使关闭网页也会运行。真实调用可能消耗上游额度或产生费用。</p>
+  panel.innerHTML=`<div class="row"><h3 class="grow">自动测试</h3><button type="button" class="btn btn-secondary btn-sm" data-test-refresh>刷新结果</button><button type="button" class="btn btn-primary btn-sm" data-test-add aria-controls="testTaskForm" aria-expanded="false">新增任务</button></div>
     <form id="testTaskForm" data-test-form hidden>
       <h3 data-test-form-title>新增任务</h3>
       <div class="field"><label for="testTaskModel">模型</label><select id="testTaskModel" class="form-input" required></select></div>
@@ -1713,64 +1672,6 @@ async function renderTestTasks(){
   renderList();
 }
 
-async function renderOverview(){
-  const main=$("#main");
-  main.innerHTML=`<section class="page page-overview">
-    <div class="overview-grid">
-      <section class="panel" aria-labelledby="servicesTitle">
-        <div class="panel-head"><h2 id="servicesTitle">服务健康</h2><p>核心进程、入口与目录状态</p><span id="overallState" class="badge plain">检查中</span></div>
-        <div class="list" id="ovCards" aria-live="polite">${Array.from({length:4},()=>'<div class="list-row"><span class="row-icon" aria-hidden="true"></span><span class="row-main"><span class="row-title">读取中</span><span class="row-sub">正在读取状态</span></span><span class="row-value">—</span><span class="state"></span></div>').join("")}</div>
-      </section>
-      <section class="panel" aria-labelledby="activityTitle">
-        <div class="panel-head"><h2 id="activityTitle">最近 24 小时</h2><p>Token 与请求汇总</p></div>
-        <div class="kv" id="ovUsage" aria-live="polite"><div class="kv-row"><span class="kv-label">正在读取</span><span class="kv-value">—</span></div></div>
-      </section>
-    </div>
-    <p class="note"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8v.1"/></svg><span>订阅配置保存后，请前往“订阅与模型”并在页头点击“应用配置”完成网关热加载。</span></p>
-  </section>`;
-  const end=Math.floor(Date.now()/1000); const start=end-86400;
-  const cardsEl=$("#ovCards"), usageEl=$("#ovUsage"), stateEl=$("#overallState");
-  const statusPromise=api("/status?include_usage=0").then(st=>{
-  if(page!=="overview"||!cardsEl.isConnected) return;
-  const s=st.status;
-  const embedded=s.runtime==="embedded_go_sdk";
-  const ok=s.gateway==="active"; const dk=embedded?s.sdk_ready===true:String(s.docker).startsWith("running"); const httpsOk=s.https==null||s.https===200; const httpsValue=s.https==null?"已连接":(s.https===200?"200 OK":String(s.https));
-  const cards=[
-    ["网关服务",ok?"active":"inactive",ok?"ok":"bad",embedded?"Go runtime":"systemd"],
-    ["CLIProxyAPI",dk?(embedded?"SDK ready":"running"):"down",dk?"ok":"bad",String(s.docker).slice(0,30)],
-    ["HTTPS 公网",httpsValue,httpsOk?"ok":"warn","cpa.chipha.de"],
-    ["已签发 Keys",st.keys,"plain","API 访问密钥"],
-    ["Codex 模型",st.codexModels,"plain","OAuth 目录"],
-    ["订阅数量",st.providers,"plain","上游订阅"],
-  ];
-  const icons=[
-    '<svg viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg>',
-    '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M7 14h.01M11 12h6"/></svg>',
-    '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>',
-    '<svg viewBox="0 0 24 24"><circle cx="8" cy="12" r="4"/><path d="m12 12 9 0m-3 0v3m-3-3v2"/></svg>',
-    '<svg viewBox="0 0 24 24"><path d="M4 17 12 3l8 14-8 4z"/></svg>',
-    '<svg viewBox="0 0 24 24"><path d="M7 7h10M7 12h10M7 17h6"/><circle cx="4" cy="7" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="17" r="1"/></svg>',
-  ];
-  stateEl.className="badge "+(ok&&dk&&httpsOk?"ok":"warn");
-  stateEl.textContent=ok&&dk&&httpsOk?"全部正常":"需要检查";
-  cardsEl.innerHTML=cards.map(([t,v,cls,sub],i)=>`<div class="list-row"><span class="row-icon" aria-hidden="true">${icons[i]}</span><span class="row-main"><span class="row-title">${esc(t)}</span><span class="row-sub">${esc(sub)}</span></span><span class="row-value">${esc(v)}</span><span class="state"><i class="dot ${cls==="ok"?"ok":cls==="bad"?"bad":cls==="warn"?"warn":""}"></i>${cls==="ok"?"正常":cls==="bad"?"异常":cls==="warn"?"检查":"在线"}</span></div>`).join("");
-  }).catch(e=>{
-    if(page!=="overview"||!cardsEl.isConnected) return;
-    stateEl.className="badge bad"; stateEl.textContent="读取失败";
-    cardsEl.innerHTML=`<div class="list-row"><span class="row-main"><span class="row-title">服务状态读取失败</span><span class="row-sub">${esc(e.message)}</span></span></div>`;
-  });
-  const usagePromise=api(`/usage?start=${start}&end=${end}&bucket=1800&limit=20`).then(us=>{
-  if(page!=="overview"||!usageEl.isConnected) return;
-  const t=us.totals||{};
-  const metrics=[["请求",fmt(t.requests)],["未缓存输入",fmtShort(t.input)],["缓存命中",fmtShort(t.cached)],["输出",fmtShort(t.output)]];
-  usageEl.innerHTML=metrics.map(([name,value])=>`<div class="kv-row"><span class="kv-label">${name}</span><span class="kv-value">${esc(value)}</span></div>`).join("");
-  }).catch(e=>{
-    if(page!=="overview"||!usageEl.isConnected) return;
-    usageEl.innerHTML=`<div class="kv-row"><span class="kv-label">用量读取失败</span><span class="kv-value">${esc(e.message)}</span></div>`;
-  });
-  await Promise.all([statusPromise,usagePromise]);
-}
-
 let subsProviders=[];
 let codexState={};
 
@@ -1779,13 +1680,14 @@ async function renderSubs(){
   $("#pageActions").innerHTML=`<button class="btn btn-primary btn-sm" id="addProvider" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>添加订阅</button>`;
   main.innerHTML=`<section class="page">
     <div class="section">
-      <div class="section-head"><h2>上游连接</h2><p>选择一行检查连接、模型映射、思考档位与价格。</p></div>
+      <div class="section-head"><h2>上游连接</h2></div>
       <div class="datagrid">
         <div class="datagrid-head subs-cols" aria-hidden="true"><span>Provider</span><span>Models</span><span>Credential</span><span>状态</span><span></span></div>
         <div id="subsList"></div>
       </div>
     </div>
     <div class="section" id="workbuddyCreditsPanel"></div>
+    <section class="section" id="testTasks"></section>
   </section>`;
   const st=await api("/state");
   if(page!=="subs") return;
@@ -1796,6 +1698,7 @@ async function renderSubs(){
   const workbuddyPanel=$("#workbuddyCreditsPanel");
   if(subsProviders.some(p=>p.prefix==='workbuddy-cn'||p.prefix==='workbuddy-intl')) loadWorkBuddyCredits(workbuddyPanel);
   else workbuddyPanel.remove();
+  renderTestTasks($("#testTasks"));
   $("#addProvider").onclick=openProviderSheet;
 }
 
@@ -1813,9 +1716,9 @@ function workBuddyCreditsHTML(data){
     return `<section class="oauth-account"><div class="oauth-account-head"><div class="grow"><h4 class="oauth-account-title">${esc(title)}</h4><p class="oauth-account-meta">${esc(a.prefix)}/ · 余额更新时间：${esc(at)}</p></div><span class="badge ${known&&!a.stale?'ok':'warn'}">${state}</span></div>
       <p class="billing-label">上游剩余积分</p><div class="billing-total">${remaining===null?'暂不可用':fmt(remaining)+' 积分'}</div>
       ${total===null?'':`<div class="quota-item"><div class="quota-line"><span>上游报告总量 ${fmt(total)} 积分</span><strong>已用 ${fmt(total-remaining)}</strong></div><div class="quota-track" role="progressbar" aria-label="${esc(title)}已用积分" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${used}"><span style="width:${used}%"></span></div></div>`}
-      <p class="billing-meta">${esc(schedule)}${last}</p><p class="muted">${known?`插件每 ${fmt(a.interval_minutes||30)} 分钟查询上游；${a.stale?'当前为过期读数，请等待插件更新。':'此处显示最近一次查询结果。'}`:'余额查询失败或尚未取得有效数据，不按 0 积分处理。'}</p></section>`;
+      <p class="billing-meta">${esc(schedule)}${last}</p></section>`;
   }).join('');
-  return `<div class="oauth-panel"><div class="oauth-panel-head"><div class="grow"><h3 class="oauth-panel-title">WorkBuddy 积分</h3><p class="oauth-panel-copy">国内、国际账号分别展示上游余额，不合并、不用 CPA Token 费用推算。积分可读取不代表模型调用已通过上游渠道校验。</p></div><button type="button" class="btn btn-secondary btn-sm" data-workbuddy-refresh>刷新显示</button></div><div class="oauth-accounts">${cards||'<div class="empty">暂无 WorkBuddy 余额数据</div>'}</div><details class="muted"><summary>积分获取方式与说明</summary><p>国内版可通过每日签到及官方成长任务、活动获得积分；国际版没有每日签到，试用、套餐或活动赠额以官方账号页面为准。奖励数量、领取条件和有效期可能调整，不保证固定每日奖励。</p><p>自动签到开关和时间以上方账号卡片为准；请在官方客户端查看活动与任务条件。本 GUI 不启用成长任务、猫猫旅行等自动任务，只读取积分与签到状态，不会执行签到、兑换或 Banked Reset。刷新显示只重新读取插件缓存，不触发新的领取操作。</p></details></div>`;
+  return `<div class="oauth-panel"><div class="oauth-panel-head"><div class="grow"><h3 class="oauth-panel-title">WorkBuddy 积分</h3></div><button type="button" class="btn btn-secondary btn-sm" data-workbuddy-refresh>刷新显示</button></div><div class="oauth-accounts">${cards||'<div class="empty">暂无 WorkBuddy 余额数据</div>'}</div></div>`;
 }
 
 async function loadWorkBuddyCredits(panel){
@@ -1832,7 +1735,7 @@ async function loadWorkBuddyCredits(panel){
     panel.querySelector('[data-workbuddy-refresh]').onclick=()=>loadWorkBuddyCredits(panel);
   }catch(e){
     if(!panel.isConnected||page!=='subs'||panel._workbuddyLoadId!==loadId) return;
-    panel.innerHTML='<div class="oauth-panel-error">WorkBuddy 积分暂时无法读取；不会影响订阅配置，也不会将余额视为 0。</div>';
+    panel.innerHTML='<div class="oauth-panel-error">WorkBuddy 积分暂时无法读取</div>';
   }
   if(panel.isConnected&&page==='subs'&&panel._workbuddyLoadId===loadId) panel._workbuddyTimer=setTimeout(()=>loadWorkBuddyCredits(panel),60000);
 }
@@ -1881,13 +1784,13 @@ function openProviderEditor(id){
       <div class="field wide"><label class="form-label">上游 API Key</label><input class="form-input mono" data-field="apiKey" type="password" placeholder="${creating?"输入上游 API Key":(p.hasApiKey?"已保存 · 留空保持不变":"尚未保存 API Key")}" autocomplete="new-password"></div>
     </div>
     <div class="divider"></div>
-    <div class="row"><h3 class="subhead grow">模型映射</h3><span class="muted">下游请求名 → 上游模型名</span></div>
+    <div class="row"><h3 class="subhead grow">模型映射</h3></div>
     <div class="provider-actions"><button class="btn btn-secondary btn-sm" data-role="test">测试 /models</button><button class="btn btn-secondary btn-sm" data-role="fetch-models">获取模型列表</button><button class="btn btn-secondary btn-sm" data-role="add-model">添加模型</button><span class="muted" data-role="output"></span></div>
     <datalist id="upstreamModelOptions-${esc(p.id||"draft")}" data-role="upstream-options"></datalist>
     <div class="mapping-head"><span>下游请求名称</span><span>上游模型名称</span><span>上下文</span><span>思考档位</span><span>图片输入</span><span>启用</span><span></span></div>
     <div class="model-list" data-role="models"></div>
     <div class="divider"></div>
-    <div class="row"><div class="grow"><h3 class="subhead">模型价格</h3><p class="hint">USD / 1,000,000 tokens；未缓存输入、缓存命中和输出分别计价。</p></div><button class="btn btn-primary btn-sm" data-role="save-prices">保存价格</button></div>
+    <div class="row"><h3 class="subhead grow">模型价格 · USD / 1M tokens</h3><button class="btn btn-primary btn-sm" data-role="save-prices">保存价格</button></div>
     <div class="price-editor" data-role="provider-prices"></div>
     <div class="foot"><button class="btn btn-secondary" data-role="close">取消</button><button class="btn btn-primary" data-role="save">${creating?"添加订阅":"保存订阅"}</button></div>
   </div>`;
@@ -2141,8 +2044,8 @@ function bankedResetHTML(reset,account){
     const action=available&&c.id?`<button type="button" class="btn btn-secondary btn-sm" data-bank-reset-prefix="${esc(account.prefix)}" data-bank-reset-id="${esc(c.id)}">使用 Reset</button>`:'';
     return `<li class="banked-reset-item"><div class="banked-reset-title"><span>${esc(c.reset_type||'Banked Reset')}</span><span class="badge ${available?'ok':'plain'}">${esc(status)}</span></div>${action}<div class="banked-reset-meta">获得：${resetDateText(c.granted_at)} · 过期：${resetDateText(c.expires_at)}</div></li>`;
   }).join('');
-  const content=reset.status==='ok'?`<div class="banked-reset-head"><strong>Banked Reset</strong><span class="banked-reset-count">可用：${count} 次</span></div>${rows?`<ul class="banked-reset-list">${rows}</ul>`:'<p class="muted">暂无 Reset 明细</p>'}<p class="banked-reset-note">使用会立即向上游提交且不可撤销；请仅在确认后操作。</p>`:
-    `<div class="banked-reset-head"><strong>Banked Reset</strong><span class="banked-reset-count">${reset.status==='loading'?'读取中…':'暂不可用'}</span></div><p class="muted">${reset.status==='loading'?'正在独立读取 Reset 状态，不影响官方额度与计费数据。':'额度信息暂时无法读取；不会影响上方官方额度展示。'}</p>`;
+  const content=reset.status==='ok'?`<div class="banked-reset-head"><strong>Banked Reset</strong><span class="banked-reset-count">可用：${count} 次</span></div>${rows?`<ul class="banked-reset-list">${rows}</ul>`:'<p class="muted">暂无 Reset 明细</p>'}`:
+    `<div class="banked-reset-head"><strong>Banked Reset</strong><span class="banked-reset-count">${reset.status==='loading'?'读取中…':'暂不可用'}</span></div>`;
   return `<div class="banked-reset" data-reset-prefix="${esc(account.prefix)}">${content}</div>`;
 }
 function wireOAuthResetButtons(panel){
@@ -2197,17 +2100,17 @@ async function loadOAuthResetCredits(panel,accounts,loadId,{force=false}={}){
 }
 function geminiBillingHTML(billing){
   const b=billing||{};
-  if(b.error) return '<div class="oauth-block"><p class="muted">同一模型前缀存在多个账号，计费归属无法确认；未合并计入任何账号。</p></div>';
+  if(b.error) return '<div class="oauth-block"><p class="muted">计费归属无法确认</p></div>';
   const period=(label,value)=>{
     const p=value||{};
-    if(!p.window_available) return `<div class="oauth-block"><p class="billing-label">${esc(label)} · CPA 估算费用</p><p class="muted">官方周期时间暂不可用，未推测统计区间。</p></div>`;
+    if(!p.window_available) return `<div class="oauth-block"><p class="billing-label">${esc(label)} · CPA 估算费用</p><p class="muted">官方周期暂不可用</p></div>`;
     const requests=Number(p.requests||0), unpriced=Number(p.unpriced_requests||0);
     const money=requests>0&&unpriced===requests?'未定价':fmtCost(p.cost_usd);
     const cycle=`本周期：${new Date(p.cycle_start_ts*1000).toLocaleString()} — ${new Date(p.cycle_end_ts*1000).toLocaleString()}`;
     const seen=p.requests&&p.first_ts&&p.last_ts?`纳入记录：${new Date(p.first_ts*1000).toLocaleString()} — ${new Date(p.last_ts*1000).toLocaleString()}`:'本周期暂无 CPA 调用';
     return `<div class="oauth-block"><p class="billing-label">${esc(label)} · CPA 估算费用</p><div class="billing-total">${esc(money)}</div><p class="billing-meta">${fmt(requests)} 次调用<br>未缓存输入 ${fmt(p.input||0)} · 缓存输入 ${fmt(p.cached||0)} · 输出（含思考）${fmt(p.output||0)}<br>${esc(cycle)}<br>${esc(seen)}${unpriced?'<br>'+fmt(unpriced)+' 条记录未设置价格，不计入金额':''}</p></div>`;
   };
-  return `<div class="oauth-account-columns">${period('5 小时周期',b.five_hour)}${period('周周期',b.weekly)}</div><p class="muted">按 Gemini 模型前缀归集 CPA 记录；历史日志未记录账号身份，不将其宣称为已验证的账号归属。两个周期包含重叠调用，金额不相加。费用按 token 与设定单价估算，不代表 Google 实际扣费，不做额度拟合。${b.as_of_ts?'统计截止：'+esc(new Date(b.as_of_ts*1000).toLocaleString()):''}</p>`;
+  return `<div class="oauth-account-columns">${period('5 小时周期',b.five_hour)}${period('周周期',b.weekly)}</div>${b.as_of_ts?'<p class="billing-meta">统计截止：'+esc(new Date(b.as_of_ts*1000).toLocaleString())+'</p>':''}`;
 }
 async function loadClaudeAccount(panel,loadId,pending){
   const current=()=>panel.isConnected&&panel._oauthLoadId===loadId&&page==='subs';
@@ -2224,7 +2127,7 @@ async function loadClaudeAccount(panel,loadId,pending){
       const seen=p.requests?`纳入记录：${new Date(p.first_ts*1000).toLocaleString()} — ${new Date(p.last_ts*1000).toLocaleString()}`:'本周期暂无 CPA 调用';
       return `<div class="oauth-block"><p class="billing-label">${esc(label)} · CPA 估算费用</p><div class="billing-total">${esc(money)}</div><p class="billing-meta">${fmt(p.requests||0)} 次调用<br>普通输入 ${fmt(p.input||0)} · 1h 缓存写入 ${fmt(p.write||0)} · 缓存读取 ${fmt(p.cached||0)} · 输出 ${fmt(p.output||0)}<br>本周期：${esc(new Date(p.cycle_start_ts*1000).toLocaleString())} — ${esc(new Date(p.cycle_end_ts*1000).toLocaleString())}<br>${esc(seen)}${p.unpriced_requests?'<br>'+fmt(p.unpriced_requests)+' 条记录未定价':''}</p></div>`;
     };
-    host().innerHTML=`<section class="oauth-account"><div class="oauth-account-head"><div class="grow"><h4 class="oauth-account-title">claude · Claude</h4><p class="oauth-account-meta">更新时间：${esc(new Date(a.updated_at*1000).toLocaleString())}</p></div><span class="badge ok">已更新</span></div><div class="quota-list">${a.five_hour?oauthWindowText(a.five_hour):'<p class="muted">5 小时额度暂不可用</p>'}${a.weekly?oauthWindowText(a.weekly):'<p class="muted">周额度暂不可用</p>'}</div><div class="oauth-account-columns">${period('5 小时周期',b.five_hour)}${period('周周期',b.weekly)}</div><p class="muted">按独立 Claude 账号前缀与请求时间戳统计。两周期包含重叠调用，费用不相加；CPA 估算费用不代表官方额度扣减。${b.as_of_ts?'统计截止：'+esc(new Date(b.as_of_ts*1000).toLocaleString()):''}</p></section>`;
+    host().innerHTML=`<section class="oauth-account"><div class="oauth-account-head"><div class="grow"><h4 class="oauth-account-title">claude · Claude</h4><p class="oauth-account-meta">更新时间：${esc(new Date(a.updated_at*1000).toLocaleString())}</p></div><span class="badge ok">已更新</span></div><div class="quota-list">${a.five_hour?oauthWindowText(a.five_hour):'<p class="muted">5 小时额度暂不可用</p>'}${a.weekly?oauthWindowText(a.weekly):'<p class="muted">周额度暂不可用</p>'}</div><div class="oauth-account-columns">${period('5 小时周期',b.five_hour)}${period('周周期',b.weekly)}</div>${b.as_of_ts?'<p class="billing-meta">统计截止：'+esc(new Date(b.as_of_ts*1000).toLocaleString())+'</p>':''}</section>`;
     startOAuthQuotaCountdown(panel);
   }catch(e){
     if(current()&&host()) host().innerHTML='<section class="oauth-account"><h4 class="oauth-account-title">claude · Claude</h4><p class="muted">'+esc(e.message||'官方额度与周期统计暂不可用')+'</p></section>';
@@ -2237,9 +2140,9 @@ function antigravityQuotaHTML(accounts,now=Date.now()){
     const models=(a.models||[]).filter(m=>String(m.model||'').startsWith('gemini-')&&typeof m.remaining_percent==='number'&&Number.isFinite(m.remaining_percent)&&m.remaining_percent>=0&&m.remaining_percent<=100);
     const worst=models.reduce((best,m)=>!best||m.remaining_percent<best.remaining_percent?m:best,null);
     const five=q.five_hour||(worst?{used_percent:100-worst.remaining_percent,remaining_percent:worst.remaining_percent,limit_window_seconds:18000,reset_at:worst.reset_at}:null);
-    const unknown=label=>`<div class="quota-item"><div class="quota-line"><span>${esc(label)}</span><strong>官方未提供</strong></div><p class="muted">暂不可用；不从其他周期推算。</p></div>`;
+    const unknown=label=>`<div class="quota-item"><div class="quota-line"><span>${esc(label)}</span><strong>官方未提供</strong></div></div>`;
     const updated=q.updated_at||a.updated_at;
-    return `<section class="oauth-account"><div class="oauth-account-head"><div class="grow"><h4 class="oauth-account-title">${esc(a.prefix)} · Gemini</h4><p class="oauth-account-meta">Google 官方额度 · 更新时间：${esc(updated?new Date(updated*1000).toLocaleString():'未知')}</p></div><span class="badge ${stale?'warn':'ok'}">${stale?'数据过期 / 部分不可用':'已更新'}</span></div><div class="quota-list">${five?oauthWindowText(five):unknown('5 小时额度')}${q.weekly?oauthWindowText(q.weekly):unknown('周额度')}</div><p class="muted">Gemini 系列按同一额度组显示；5 小时与周额度独立限制，不相加。${q.status==='ok'?'数据源：Google 官方额度汇总。':'汇总暂不可用；短周期可回退为已发布 Gemini 模型中最少的官方剩余比例。'}</p>${geminiBillingHTML(a.billing)}</section>`;
+    return `<section class="oauth-account"><div class="oauth-account-head"><div class="grow"><h4 class="oauth-account-title">${esc(a.prefix)} · Gemini</h4><p class="oauth-account-meta">更新时间：${esc(updated?new Date(updated*1000).toLocaleString():'未知')}</p></div><span class="badge ${stale?'warn':'ok'}">${stale?'数据过期 / 部分不可用':'已更新'}</span></div><div class="quota-list">${five?oauthWindowText(five):unknown('5 小时额度')}${q.weekly?oauthWindowText(q.weekly):unknown('周额度')}</div>${geminiBillingHTML(a.billing)}</section>`;
   }).join('');
 }
 async function loadOAuthAccounts(panel,{silent=false,force=false}={}){
@@ -2247,7 +2150,7 @@ async function loadOAuthAccounts(panel,{silent=false,force=false}={}){
   const claudeRequest=api('/claude-account').catch(e=>({loadError:e.message}));
   if(!silent) stopOAuthQuotaCountdown(panel);
   clearTimeout(oauthBillingRefreshTimer); oauthBillingRefreshTimer=null;
-  if(!silent) panel.innerHTML='<div class="oauth-panel"><div class="oauth-panel-head"><div><h3 class="oauth-panel-title">OAuth 账号与额度</h3><p class="oauth-panel-copy">正在读取官方额度与 CPA 计费数据…</p></div></div></div>';
+  if(!silent) panel.innerHTML='<div class="oauth-panel"><div class="oauth-panel-head"><div><h3 class="oauth-panel-title">OAuth 账号与额度</h3><p class="oauth-panel-copy">读取中…</p></div></div></div>';
   try{
     const data=await api('/oauth-accounts?include_reset=0'+(force?'&fresh=1':''));
     if(!panel.isConnected||panel._oauthLoadId!==loadId||page!=="subs") return;
@@ -2277,11 +2180,11 @@ async function loadOAuthAccounts(panel,{silent=false,force=false}={}){
       </section>`;
     }).join('')||'<div class="empty">尚无账号数据</div>';
     panel.innerHTML=`<div class="oauth-panel">
-      <div class="oauth-panel-head"><div class="grow"><h3 class="oauth-panel-title">OAuth 账号 · 官方额度 / CPA 计费</h3><p class="oauth-panel-copy">仅统计本额度周期内经对应 OAuth 账号的 CPA 调用，按调用时间戳筛选与当前单价估算；官方额度百分比不是 CPA 费用。</p></div><button class="btn btn-secondary btn-sm" data-oauth-refresh>刷新</button></div>
+      <div class="oauth-panel-head"><div class="grow"><h3 class="oauth-panel-title">OAuth 账号 · 官方额度 / CPA 计费</h3></div><button class="btn btn-secondary btn-sm" data-oauth-refresh>刷新</button></div>
       <div class="oauth-accounts">${accounts}</div>
-      <div class="oauth-accounts" data-claude-account><p class="muted">正在读取 Claude 官方额度与周期计费…</p></div>
+      <div class="oauth-accounts" data-claude-account><p class="muted">读取中…</p></div>
       <div class="oauth-accounts" data-antigravity-accounts>${antigravityQuotaHTML(data.antigravity_accounts)}</div>
-      <div class="oauth-panel-foot">历史归属无法确认的 OAuth 记录：${fmt(data.unattributed_oauth_requests||0)} 条（未计入上述账号）。同一 Team 不代表同一用户或同一额度。</div>
+      ${data.unattributed_oauth_requests?`<div class="oauth-panel-foot">未归属 OAuth 记录：${fmt(data.unattributed_oauth_requests)} 条</div>`:''}
     </div>`;
     startOAuthQuotaCountdown(panel);
     loadClaudeAccount(panel,loadId,claudeRequest);
@@ -2334,7 +2237,7 @@ function openCodexAccountEditor(id,cx){
     <div class="form-grid"><div class="field"><label class="form-label">名称</label><input class="form-input" data-codex-name maxlength="80" value="${esc(a.name)}"></div><div class="field"><label class="form-label">账号来源</label><input class="form-input" value="${esc(a.prefix)}" readonly></div></div>
     <div><button type="button" class="btn btn-secondary btn-sm" data-codex-reauth>重新授权</button></div>
     <form data-codex-reauth-form hidden method="post" autocomplete="off">
-      <p class="hint"><a data-codex-auth-link target="_blank" rel="noopener noreferrer">打开 OpenAI 登录</a>（10 分钟内有效）。请使用当前账号；登录后即使 localhost 无法打开，也可复制地址栏的完整地址。</p>
+      <p class="hint"><a data-codex-auth-link target="_blank" rel="noopener noreferrer">打开 OpenAI 登录</a>（10 分钟内有效）</p>
       <div class="field"><label class="form-label" for="codexOAuthCallback">授权回调地址</label><input id="codexOAuthCallback" class="form-input" type="password" placeholder="http://localhost:1455/auth/callback?…" required maxlength="8192" autocapitalize="none" spellcheck="false"></div>
       <div style="margin-top:8px"><button type="submit" class="btn btn-primary btn-sm">确认更新凭据</button></div>
     </form>
@@ -2343,7 +2246,6 @@ function openCodexAccountEditor(id,cx){
     <div data-codex-fetch-result aria-live="polite"></div>
     <div class="codex-model-list" data-codex-models></div>
     <div class="divider"></div><div class="row"><h3 class="subhead grow">模型价格 · USD / 1M tokens</h3><button type="button" class="btn btn-primary btn-sm" data-codex-prices disabled>保存价格</button></div><div class="price-editor" data-role="provider-prices"></div>
-    <p class="hint">来源账号与前缀固定，不跨账号轮询。模型、上下文与思考档位直接取自该账号官方 /models；取消勾选即停用。</p>
     <div class="foot"><button type="button" class="btn btn-secondary" data-codex-catalog>官方目录</button><button type="button" class="btn btn-secondary" data-codex-close>取消</button><button type="button" class="btn btn-primary" data-codex-save>保存并应用</button></div>
   </div>`;
   $("#sheetBack").classList.add("on");s.classList.add("on");
@@ -2471,7 +2373,7 @@ function openCodexDetails(cx){
   const s=$("#sheet");
   s.classList.add("wide");
   s.innerHTML=`<div class="provider-editor">
-    <div class="provider-editor-head"><div class="grow"><h3>Codex OAuth（GPT 订阅）</h3><div class="muted">真实上下文窗口与 reasoning 档位来自 OAuth 模型目录</div></div><span class="badge plain">只读</span></div>
+    <div class="provider-editor-head"><div class="grow"><h3>Codex OAuth（GPT 订阅）</h3></div><span class="badge plain">只读</span></div>
     <div class="codex-model-list">
       <div class="codex-model-row muted"><span>模型</span><span>上下文</span><span style="text-align:right">思考档位</span></div>
       ${models.map(m=>{const levels=modelReasoningLevels(cx,m);const meta=(cx.context&&cx.context[m])||{};return `<div class="codex-model-row"><span class="mono">${esc(m)}</span><span class="muted">${meta.context_window?fmt(meta.context_window):"—"}</span><span class="reasoning-badges">${levels.map(x=>`<span class="reasoning-badge">${esc(x)}</span>`).join("")||`<span class="muted">未提供</span>`}</span></div>`}).join("")}
@@ -2506,7 +2408,7 @@ async function renderKeys(){
   $("#pageActions").innerHTML=`<button class="btn btn-primary btn-sm" id="newKey" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>签发新 Key</button>`;
   main.innerHTML=`<section class="page">
     <div class="section">
-      <div class="section-head"><h2>已签发密钥</h2><p>点击密钥行编辑模型与限流；开关即时生效，撤销后立即失去访问权限。</p></div>
+      <div class="section-head"><h2>已签发密钥</h2></div>
       <div class="datagrid">
         <div class="datagrid-head key-cols" aria-hidden="true"><span>名称</span><span>Key</span><span>状态</span><span>启用</span><span></span></div>
         <div id="keyList"></div>
@@ -2583,7 +2485,6 @@ function openKeySheet(existing=null){
   const unrestricted=!!existing&&!patterns.length&&!prefixes.length;
   const s=$("#sheet"); s.classList.remove("wide");
   s.innerHTML=`<h3>${existing?"编辑 Key":"签发新 Key"}</h3>
-    ${existing?'<p class="hint">保存后立即生效；保留原 Key，无需修改客户端密钥。</p>':""}
     <div class="field"><label class="form-label">名称</label><input class="form-input" id="nkName" placeholder="例如：我的笔记本"></div>
     <div class="field"><label class="form-label">备注</label><input class="form-input" id="nkNote" placeholder="可选"></div>
     <div class="field"><label class="form-label">到期时间（可选，Unix 秒）</label><input class="form-input mono" id="nkExp" placeholder="留空则永不过期"></div>
@@ -2591,7 +2492,7 @@ function openKeySheet(existing=null){
       <label class="form-label">允许使用的模型</label>
       <div class="row"><button class="btn btn-secondary btn-sm" id="nkSelectAll" disabled>全选</button><button class="btn btn-secondary btn-sm" id="nkClearAll" disabled>取消全选</button><span class="hint" id="nkModelCount" role="status" style="margin:0">正在加载模型…</span><button class="btn btn-secondary btn-sm" id="nkRetryModels" hidden>重试</button></div>
       <div id="nkModels" role="group" aria-label="允许使用的模型" style="max-height:240px;overflow:auto;border:1px solid var(--separator);border-radius:8px;padding:8px"></div>
-      <p class="hint" id="nkScopeHint">${legacy?"原 Key 使用通配符或前缀策略；默认保留原策略。若需逐项选择，请点击下方按钮，重新选择允许的模型。":unrestricted?"原 Key 为全部模型可用（包含未来模型）。仅修改限流时保留原权限；操作模型勾选或全选按钮后，将改为当前所选模型列表。":existing?"已勾选原有权限；未发布的原授权模型也会保留。至少选择一个模型，新模型不会自动授权。":"默认全选当前已发布模型；至少选择一个。新发布的模型不会自动获得授权。"}</p>
+      <p class="hint" id="nkScopeHint">${legacy?"原 Key 使用通配符或前缀策略":unrestricted?"原 Key 可用全部模型（含未来模型）":""}</p>
       ${legacy?'<button class="btn btn-secondary btn-sm" id="nkReplaceScope">改为逐项授权</button>':""}
     </div>
     <div class="row"><div class="field"><label class="form-label">RPM（1–10000）</label><input class="form-input mono" id="nkRpm" type="number" min="1" max="10000" value="120"></div><div class="field"><label class="form-label">最大并发（1–64）</label><input class="form-input mono" id="nkConc" type="number" min="1" max="64" value="8"></div></div>
@@ -2646,7 +2547,7 @@ function openKeySheet(existing=null){
   if(legacy) $("#nkReplaceScope").onclick=e=>{
     if(!loaded||creating) return;
     scopeEditable=true; scopeDirty=true; selected.clear(); e.currentTarget.hidden=true;
-    $("#nkScopeHint").textContent="保存将替换原通配符与前缀策略，仅允许勾选的模型；至少选择一个。"; update();
+    $("#nkScopeHint").textContent="仅允许勾选的模型"; update();
   };
   retry.onclick=load;
   btn.onclick=async()=>{
@@ -2768,19 +2669,19 @@ async function renderUsage(){
     <div class="usage-custom" id="usageCustom"><div class="field"><label class="form-label">开始时间</label><input class="form-input" id="usageStart" type="datetime-local"></div><div class="field"><label class="form-label">结束时间</label><input class="form-input" id="usageEnd" type="datetime-local"></div></div>
     <div class="stat-strip" id="usageToday" aria-label="筛选范围摘要"></div>
     <section class="section">
-      <div class="section-head"><h2>Token 构成</h2><p>未缓存输入、缓存命中、缓存写入与输出</p></div>
+      <div class="section-head"><h2>Token 构成</h2></div>
       <div id="todayBar"></div>
     </section>
     <section class="section">
-      <div class="section-head"><h2 id="trendTitle">筛选范围趋势</h2><p id="trendDesc">按所选时间范围和采样粒度显示</p></div>
+      <div class="section-head"><h2 id="trendTitle">筛选范围趋势</h2><p id="trendDesc"></p></div>
       <div class="chart-panel" id="chart14"></div>
     </section>
     <section class="section">
-      <div class="section-head"><h2>按模型</h2><p>请求、Token、成本与平均速度</p></div>
+      <div class="section-head"><h2>按模型</h2></div>
       <div class="table-wrap"><table class="tbl" id="modelTbl"></table></div>
     </section>
     <section class="section">
-      <div class="section-head"><h2>最近调用</h2><p id="recentSummary">最多显示 200 条</p></div>
+      <div class="section-head"><h2>最近调用</h2><p id="recentSummary"></p></div>
       <div class="table-wrap scroll"><table class="tbl" id="recentTbl"></table></div>
     </section>
   </section>`;
@@ -2813,7 +2714,7 @@ async function refreshUsage(){
     const fallback=Object.entries(u.byDay||{}).sort((a,b)=>a[0].localeCompare(b[0])).map(([d,v])=>formatPoint({ts:new Date(d+"T00:00:00Z").getTime()/1000,...v}));
     const chartPoints=(points.length?points:fallback).sort((a,b)=>Number(a.ts)-Number(b.ts));
     $("#usageFilterSummary").textContent=`${usageFilters.model||"全部模型"} · ${usageWindowLabel(usageWindow())} · ${chartPoints.length} 个真实时间采样点 · 更新于 ${fmtClock(u.updatedAt)}`;
-    $("#trendDesc").textContent=`${usageWindowLabel(usageWindow())} · 每 ${usageFilters.bucket/60} 分钟采样 · 按真实时间轴显示，空桶按 0 计 · 费用使用右侧坐标轴`;
+    $("#trendDesc").textContent=`${usageWindowLabel(usageWindow())} · 每 ${usageFilters.bucket/60} 分钟采样`;
     renderAreaChart($("#chart14"),chartPoints,{uid:"usage-range",height:340});
     const models=Object.entries(u.byModel||{}).sort((a,b)=>(Number(b[1].input||0)+Number(b[1].cached||0)+Number(b[1].output||0))-(Number(a[1].input||0)+Number(a[1].cached||0)+Number(a[1].output||0)));
     $("#modelTbl").innerHTML=`<thead><tr><th>模型</th><th class="r">请求</th><th class="r">未缓存输入</th><th class="r">缓存命中</th><th class="r">输出</th><th class="r">成本</th><th class="r">平均速度</th></tr></thead><tbody>${models.map(([m,v])=>`<tr><td class="mono">${esc(m)}</td><td class="r">${fmt(v.requests)}</td><td class="r">${fmtShort(v.input)}</td><td class="r">${fmtShort(v.cached)}</td><td class="r">${fmtShort(v.output)}</td><td class="r">${fmtCost(v.cost)}</td><td class="r">${fmtTps(v.output_tps)}</td></tr>`).join("")||`<tr><td colspan="7" class="muted">暂无数据</td></tr>`}</tbody>`;
