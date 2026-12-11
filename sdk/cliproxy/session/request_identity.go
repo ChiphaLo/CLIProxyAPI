@@ -112,8 +112,9 @@ func selectiveCanonicalRootWithFields(format sdktranslator.Format, payload []byt
 			fields = map[string]ojson.Result{}
 			req.ForEach(func(k, v ojson.Result) bool { fields[k.String()] = v; return true })
 		}
+		// JSON null aliases are absent, matching firstField in the map-based path.
 		for _, key := range []string{"cachedContent", "cached_content"} {
-			if v, exists := fields[key]; exists {
+			if v, exists := fields[key]; exists && v.Type != ojson.Null {
 				if v.Type == ojson.String {
 					root.Resource = strings.TrimSpace(v.String())
 				}
@@ -121,7 +122,7 @@ func selectiveCanonicalRootWithFields(format sdktranslator.Format, payload []byt
 			}
 		}
 		for _, key := range []string{"systemInstruction", "system_instruction"} {
-			if v, ok := fields[key]; ok {
+			if v, ok := fields[key]; ok && v.Type != ojson.Null {
 				root.Instructions = appendInstruction(root.Instructions, contentValue(v.Value()))
 				break
 			}
@@ -158,19 +159,34 @@ func selectiveCanonicalRootWithFields(format sdktranslator.Format, payload []byt
 			}
 			return true
 		})
-		if gemini && !contentSeen {
-			if partsSeen {
+		if gemini {
+			// Mirror contentValue: null fields fall through to aliases, and a
+			// turn whose content fields are all null contributes no parts.
+			switch {
+			case contentSeen && content.Type != ojson.Null:
+			case partsSeen && parts.Type != ojson.Null:
 				content = parts
-			} else if textSeen {
+			case textSeen && text.Type != ojson.Null:
 				content = text
-			} else {
+			case contentSeen || partsSeen || textSeen:
+				content = ojson.Result{}
+			default:
 				content = item
 			}
 		}
-		if role.Type != ojson.String {
+		var kind string
+		switch {
+		case role.Type == ojson.String:
+			kind = strings.ToLower(strings.TrimSpace(role.String()))
+			if gemini && kind == "" {
+				kind = "user"
+			}
+		case gemini && (!role.Exists() || role.Type == ojson.Null):
+			// Gemini contents default an omitted or null role to user.
+			kind = "user"
+		default:
 			return true
 		}
-		kind := strings.ToLower(strings.TrimSpace(role.String()))
 		if kind == "user" {
 			if reuse != nil && content.Raw == userRaw && content.Raw != "" {
 				first = content.Raw

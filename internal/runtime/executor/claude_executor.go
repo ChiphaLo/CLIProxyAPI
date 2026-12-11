@@ -148,24 +148,41 @@ func prepareClaudeHistoryForUpstreamDoc(ctx context.Context, doc *ojson.Doc, bas
 	return changed
 }
 
+// sanitizeClaudeMessagesForClaudeUpstreamDoc keeps upstream's entry point for
+// callers that do not already hold an immutable messages snapshot.
+func sanitizeClaudeMessagesForClaudeUpstreamDoc(doc *ojson.Doc, targetModel string, preserveEmpty bool) (sigcompat.SignatureSanitizeReport, bool) {
+	if doc == nil {
+		return sigcompat.SignatureSanitizeReport{TargetProvider: sigcompat.SignatureProviderClaude}, false
+	}
+	messages := doc.Get("messages")
+	if !messages.IsArray() {
+		return sigcompat.SignatureSanitizeReport{TargetProvider: sigcompat.SignatureProviderClaude}, false
+	}
+	return sanitizeClaudeMessagesForClaudeUpstreamFromSnapshot(doc, messages.Array(), targetModel, preserveEmpty)
+}
+
 func sanitizeClaudeMessagesForClaudeUpstreamFromSnapshot(doc *ojson.Doc, messageResults []ojson.Result, targetModel string, preserveEmpty bool) (sigcompat.SignatureSanitizeReport, bool) {
 	report := sigcompat.SignatureSanitizeReport{TargetProvider: sigcompat.SignatureProviderClaude}
+	if doc == nil {
+		return report, false
+	}
+	_, hasDuplicateMessages := sigcompat.ExtractObjectFieldCheckingDuplicate(doc.Get("@this"), "messages")
 	modified := false
 	var droppedMessages []int
 
 	for i, message := range messageResults {
-		content := message.Get("content")
+		content, hasDuplicateContent := sigcompat.ExtractObjectFieldCheckingDuplicate(message, "content")
 		if !content.IsArray() {
 			continue
 		}
+		hasDuplicateAncestors := hasDuplicateMessages || hasDuplicateContent
 		contentResults := content.Array()
 		var droppedParts []int
 
 		for j, part := range contentResults {
-			partPath := fmt.Sprintf("messages.%d.content.%d", i, j)
 			partType := part.Get("type").String()
 			if partType == "tool_use" {
-				if stripClaudeToolUseProvenanceFieldsDoc(doc, partPath) {
+				if sigcompat.StripClaudeToolUseProvenanceFieldsDoc(doc, part, i, j, hasDuplicateAncestors) {
 					modified = true
 					report.DroppedSignatures++
 				}
@@ -177,6 +194,7 @@ func sanitizeClaudeMessagesForClaudeUpstreamFromSnapshot(doc *ojson.Doc, message
 			rawSignature := part.Get("signature").String()
 			if sigcompat.IsCodexCommentarySignatureMarker(rawSignature) {
 				if text := part.Get("thinking").String(); text != "" {
+					partPath := fmt.Sprintf("messages.%d.content.%d", i, j)
 					_ = doc.Set(partPath+".type", "text")
 					_ = doc.Delete(partPath + ".thinking")
 					_ = doc.Delete(partPath + ".signature")
@@ -202,15 +220,18 @@ func sanitizeClaudeMessagesForClaudeUpstreamFromSnapshot(doc *ojson.Doc, message
 			case sigcompat.SignatureActionPreserve:
 				report.Preserved++
 				if decision.NormalizedSignature != "" && decision.NormalizedSignature != rawSignature {
+					partPath := fmt.Sprintf("messages.%d.content.%d", i, j)
 					_ = doc.Set(partPath+".signature", decision.NormalizedSignature)
 					modified = true
 				}
 			case sigcompat.SignatureActionReplaceWithGeminiBypass:
 				report.ReplacedSignatures++
+				partPath := fmt.Sprintf("messages.%d.content.%d", i, j)
 				_ = doc.Set(partPath+".signature", decision.ReplacementSignature)
 				modified = true
 			case sigcompat.SignatureActionDropSignature:
 				report.DroppedSignatures++
+				partPath := fmt.Sprintf("messages.%d.content.%d", i, j)
 				_ = doc.Delete(partPath + ".signature")
 				modified = true
 			default:
@@ -235,28 +256,6 @@ func sanitizeClaudeMessagesForClaudeUpstreamFromSnapshot(doc *ojson.Doc, message
 		_ = doc.Delete(fmt.Sprintf("messages.%d", droppedMessages[k]))
 	}
 	return report, modified
-}
-
-func stripClaudeToolUseProvenanceFieldsDoc(doc *ojson.Doc, partPath string) bool {
-	changed := false
-	for _, relPath := range []string{"signature", "thoughtSignature", "thought_signature", "extra_content.google.thought_signature", "model"} {
-		sigPath := partPath + "." + relPath
-		if !doc.Get(sigPath).Exists() {
-			continue
-		}
-		if doc.Delete(sigPath) == nil {
-			changed = true
-		}
-	}
-	for _, objPath := range []string{partPath + ".extra_content.google", partPath + ".extra_content"} {
-		res := doc.Get(objPath)
-		if res.Exists() && res.IsObject() && len(res.Map()) == 0 {
-			if doc.Delete(objPath) == nil {
-				changed = true
-			}
-		}
-	}
-	return changed
 }
 
 // sanitizeClaudeWebSearchDomains removes empty allowed_domains/blocked_domains

@@ -105,6 +105,9 @@ type reviewedInPlaceByteWrite struct {
 }
 
 var reviewedInPlaceByteWrites = map[string]reviewedInPlaceByteWrite{
+	"internal/chiphalo/clientkeys/provider.go":                      {1, "copies a decoded hex digest into a local [32]byte key; no JSON buffer is involved"},
+	"internal/chiphalo/quotafit/numeric.go":                         {2, "writes float64 solver state into privately allocated slices; no JSON buffer is involved"},
+	"internal/chiphalo/webgui/usage_projection.go":                  {1, "copies a local SHA-256 sum into a fixed digest array; no JSON buffer is involved"},
 	"internal/kvstore/bolt_store.go":                                {1, "copies into a freshly allocated envelope before publication; no no-copy JSON result can alias the destination"},
 	"internal/translator/common/apply_patch_responses.go":           {1, "shifts [][]byte item references in a private output slice; no byte of any JSON payload is rewritten"},
 	"internal/translator/common/gemini.go":                          {1, "copies [][]byte content references into a freshly allocated output slice; no byte of any JSON payload is rewritten"},
@@ -113,8 +116,9 @@ var reviewedInPlaceByteWrites = map[string]reviewedInPlaceByteWrite{
 	"internal/runtime/executor/claude_executor_cloaking.go":         {4, "shifts []string headers to prepend a block, or copies streamed tokens into private scanner/quote scratch buffers; no byte of any payload is rewritten"},
 	"internal/runtime/executor/claude_executor_request.go":          {3, "shifts []string headers to insert a part; no byte of any payload is rewritten"},
 	"internal/runtime/executor/xai_executor_request.go":             {5, "copies streamed tokens into private scanner/quote scratch buffers; no byte of any payload is rewritten"},
+	"internal/runtime/executor/helps/antigravity_agent_envelope.go": {1, "copies a local SHA-256 digest into a local uuid.UUID array"},
 	"internal/runtime/executor/helps/antigravity_payload_order.go":  {2, "compacts the private doc.Bytes() serialization before key ordering, logging, or transport can retain any view"},
-	"internal/runtime/executor/helps/claude_credential_identity.go": {1, "copies key bytes into a local stack-allocated quote array for json.Unmarshal"},
+	"internal/runtime/executor/helps/claude_credential_identity.go": {2, "copies a local SHA-256 digest into a local uuid.UUID array, or copies key bytes into a local stack-allocated quote array for json.Unmarshal"},
 	"internal/runtime/executor/helps/claude_mcp_alias.go":           {1, "copies an HMAC sum into a local fixed-size digest array"},
 	"internal/runtime/executor/helps/sse_json_assembler.go":         {3, "shifts rawJSONCandidate structs inside a private candidate slice; no byte of any JSON payload is rewritten"},
 	"internal/client/codex/live/tcp_proxy.go":                       {1, "copies header and payload into a freshly allocated frame"},
