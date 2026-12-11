@@ -2,6 +2,7 @@ package webgui
 
 import (
 	"bufio"
+	"context"
 	"crypto/sha256"
 	"errors"
 	"io"
@@ -12,8 +13,11 @@ import (
 )
 
 const usageBlockBytes = 256 * 1024
-const usageCacheBytes = 96 * 1024 * 1024
-const usageCacheRows = 262144
+
+// Retain the decoded working history on the production VPS (currently
+// over 400,000 records). Larger histories still fall back to bounded scanning.
+const usageCacheBytes = 256 * 1024 * 1024
+const usageCacheRows = 600000
 
 type usageRecord struct {
 	Row    billing.Row
@@ -40,6 +44,11 @@ type pendingUsage struct {
 func projectionBytes(r billing.Row) int {
 	// Include slice/struct overhead and owned strings; raw JSON is never retained.
 	return 384 + len(r.Model) + len(r.KeyID) + len(r.ClientIP) + len(r.RequestID) + len(r.Path) + len(r.RoutedModel) + len(r.OAuthAccountID) + len(r.OAuthPrefix) + len(r.UpstreamReportedModel)
+}
+
+// WarmUsageProjection preloads the bounded projection without changing usage data.
+func (s *Server) WarmUsageProjection(ctx context.Context) {
+	_ = s.visitUsage(func(usageRecord) error { return ctx.Err() }, nil)
 }
 
 // visitUsage verifies every captured block's bytes before reusing its decoded

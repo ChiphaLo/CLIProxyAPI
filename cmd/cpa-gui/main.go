@@ -103,6 +103,9 @@ func serveGUI(options webgui.Options, listen string) error {
 	}
 	service := &http.Server{Handler: server, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16384}
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	if options.ScheduledTests {
+		go server.WarmUsageProjection(ctx)
+	}
 	workerDone := make(chan struct{})
 	go func() {
 		defer close(workerDone)

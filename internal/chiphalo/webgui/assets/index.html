@@ -930,6 +930,7 @@ select.form-input,select{
 .oauth-panel-title{font-size:15px;font-weight:620}
 .oauth-panel-copy{margin-top:3px;font-size:12.5px;line-height:1.5;color:var(--text-secondary)}
 .oauth-accounts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.oauth-accounts>.oauth-account:only-child{grid-column:1/-1}
 .oauth-account{min-width:0;padding:20px;border-left:1px solid var(--separator);border-bottom:1px solid var(--separator)}
 .oauth-account:nth-child(odd){border-left:0}
 .oauth-account-head{display:flex;align-items:flex-start;gap:10px;margin-bottom:15px}
@@ -1703,7 +1704,9 @@ async function renderSubs(){
 }
 
 function workBuddyCreditsHTML(data){
-  const cards=(data.accounts||[]).map(a=>{
+  const prefixes=new Set(subsProviders.map(p=>p.prefix));
+  const accounts=(data.accounts||[]).filter(a=>a.status!=='not_configured'&&prefixes.has(a.prefix));
+  const cards=accounts.map(a=>{
     const known=a.status==='ok'&&typeof a.remaining_credits==='number'&&Number.isFinite(a.remaining_credits)&&a.remaining_credits>=0;
     const remaining=known?a.remaining_credits:null;
     const total=known&&typeof a.total_credits==='number'&&Number.isFinite(a.total_credits)&&a.total_credits>0&&a.total_credits>=remaining?a.total_credits:null;
@@ -2722,7 +2725,12 @@ async function refreshUsage(){
     $("#recentTbl").innerHTML=`${usageRecentHeader()}<tbody>${recent.map(c=>`<tr><td class="mono">${fmtClock(c.ts)}</td><td class="mono">${recentModelCell(c)}</td><td class="mono" title="${esc(c.key_id||"")}">${esc(shortKey(c.key_id))}</td><td class="r">${fmt(c.input)}</td><td class="r">${fmt(c.cached)}</td><td class="r">${fmt(c.output)}</td><td class="r">${fmt(c.total)}</td><td class="r">${fmtCost(c.cost)}</td><td class="r">${fmtDuration(c.duration_ms)}</td><td class="r">${c.ttft_ms?fmtDuration(c.ttft_ms):"—"}</td><td class="r">${fmtTps(c.output_tps)}</td></tr>`).join("")||`<tr><td colspan="11" class="muted">暂无调用记录</td></tr>`}</tbody>`;
     $("#recentSummary").textContent=`当前筛选范围 · ${fmt(recent.length)} / ${fmt(t.requests||0)} 条`;
     bindUsageSortControls();
-  }catch(e){ if(page==="usage"&&version===usageRequestVersion) toast(e.message,"err"); }
+  }catch(e){
+    if(page==="usage"&&version===usageRequestVersion){
+      $("#usageFilterSummary").textContent="用量暂时无法读取";
+      toast(e.message,"err");
+    }
+  }
   finally{
     usageLoading=false;
     if(table&&table.isConnected) table.removeAttribute('aria-busy');
