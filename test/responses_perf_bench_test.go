@@ -101,10 +101,14 @@ type perfHarness struct {
 }
 
 func newPerfHarness(tb testing.TB, route perfRoute, size perfFixtureSize) *perfHarness {
+	return newPerfHarnessWithStream(tb, route, size, route.Stream(route.Model))
+}
+
+func newPerfHarnessWithStream(tb testing.TB, route perfRoute, size perfFixtureSize, stream []byte) *perfHarness {
 	tb.Helper()
 	gin.SetMode(gin.TestMode)
 	log.SetLevel(log.WarnLevel)
-	upstream := &perfUpstream{stream: route.Stream(route.Model)}
+	upstream := &perfUpstream{stream: stream}
 	cfg := &config.Config{}
 	manager := cliproxyauth.NewManager(nil, &cliproxyauth.RoundRobinSelector{}, nil)
 	manager.SetRetryConfig(0, 0, 0)
@@ -263,6 +267,54 @@ func BenchmarkResponsesConversionE2E(b *testing.B) {
 		for _, size := range perfFixtureSizes {
 			b.Run(route.Name+"/"+size.Name, func(b *testing.B) {
 				h := newPerfHarness(b, route, size)
+				if recorder := h.do(); recorder.Code != http.StatusOK {
+					b.Fatalf("status %d: %s", recorder.Code, recorder.Body.String())
+				}
+				b.ReportAllocs()
+				b.SetBytes(int64(len(h.request) + len(h.upstream.stream)))
+				b.ResetTimer()
+				for b.Loop() {
+					if recorder := h.do(); recorder.Code != http.StatusOK {
+						b.Fatalf("status %d", recorder.Code)
+					}
+				}
+			})
+		}
+	}
+}
+
+// perfMinimalStream is the shortest successful upstream stream for a route.
+func perfMinimalStream(route perfRoute) []byte {
+	var b strings.Builder
+	if route.Provider == "codex" {
+		perfSSE(&b, "response.created", o("type", "response.created", "sequence_number", 0, "response", o("id", "resp_min", "object", "response", "created_at", 1765440000, "status", "in_progress", "model", route.Model, "output", []any{})))
+		perfSSE(&b, "response.output_text.delta", o("type", "response.output_text.delta", "sequence_number", 1, "item_id", "msg_min", "output_index", 0, "content_index", 0, "delta", "ok"))
+		perfSSE(&b, "response.completed", o("type", "response.completed", "sequence_number", 2, "response", o("id", "resp_min", "object", "response", "created_at", 1765440000, "status", "completed", "model", route.Model, "output", []any{}, "usage", o("input_tokens", 10, "output_tokens", 1, "total_tokens", 11))))
+		return []byte(b.String())
+	}
+	perfSSE(&b, "message_start", o("type", "message_start", "message", o("id", "msg_min", "type", "message", "role", "assistant", "model", route.Model, "content", []any{}, "stop_reason", nil, "stop_sequence", nil, "usage", o("input_tokens", 10, "output_tokens", 1))))
+	perfSSE(&b, "content_block_start", o("type", "content_block_start", "index", 0, "content_block", o("type", "text", "text", "")))
+	perfSSE(&b, "content_block_delta", o("type", "content_block_delta", "index", 0, "delta", o("type", "text_delta", "text", "ok")))
+	perfSSE(&b, "content_block_stop", o("type", "content_block_stop", "index", 0))
+	perfSSE(&b, "message_delta", o("type", "message_delta", "delta", o("stop_reason", "end_turn", "stop_sequence", nil), "usage", o("output_tokens", 1)))
+	perfSSE(&b, "message_stop", o("type", "message_stop"))
+	return []byte(b.String())
+}
+
+// BenchmarkResponsesConversionPhases separates the two halves of the work:
+// "request" pairs the long mixed request with a minimal upstream stream and
+// "stream" pairs a short request with the long upstream stream.
+func BenchmarkResponsesConversionPhases(b *testing.B) {
+	short := perfFixtureSize{Name: "S", Turns: 0, ImageSide: 16, PDFPages: 1, ToolOutputBytes: 256}
+	for _, route := range perfRoutes {
+		for _, phase := range []string{"request", "stream"} {
+			b.Run(route.Name+"/"+phase, func(b *testing.B) {
+				var h *perfHarness
+				if phase == "request" {
+					h = newPerfHarnessWithStream(b, route, perfFixtureSizes[len(perfFixtureSizes)-1], perfMinimalStream(route))
+				} else {
+					h = newPerfHarness(b, route, short)
+				}
 				if recorder := h.do(); recorder.Code != http.StatusOK {
 					b.Fatalf("status %d: %s", recorder.Code, recorder.Body.String())
 				}
