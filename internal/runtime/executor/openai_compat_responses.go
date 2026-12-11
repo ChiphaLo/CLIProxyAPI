@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -61,6 +62,9 @@ func (e *OpenAICompatExecutor) prepareNativeResponses(ctx context.Context, req c
 	if doc.Get("stream_options").Exists() {
 		edited = doc.Delete("stream_options") == nil || edited
 	}
+	if bytes.Contains(body, []byte(`_call_output"`)) {
+		edited = stripClientToolOutputIDsDoc(doc) || edited
+	}
 	if edited {
 		body = doc.Bytes()
 	}
@@ -81,6 +85,32 @@ func (e *OpenAICompatExecutor) prepareNativeResponses(ctx context.Context, req c
 		original = bytes.Clone(original)
 	}
 	return &nativeResponsesRequest{bridge: bridge, body: body, original: original, model: model, format: format}, nil
+}
+
+// stripClientToolOutputIDsDoc removes item IDs from tool output records.
+// Codex mints them locally (ctco_/fco_ plus a UUID); providers never issue
+// them and they are optional on input, but some OpenAI-compatible relays
+// validate them against function-call prefixes and reject the whole request.
+// Outputs stay paired with their calls through call_id.
+func stripClientToolOutputIDsDoc(doc *ojson.Doc) bool {
+	input := doc.Get("input")
+	if !input.IsArray() {
+		return false
+	}
+	var paths []string
+	input.ForEach(func(index, item ojson.Result) bool {
+		switch item.Get("type").String() {
+		case "function_call_output", "custom_tool_call_output":
+			if item.Get("id").Exists() {
+				paths = append(paths, "input."+strconv.Itoa(int(index.Int()))+".id")
+			}
+		}
+		return true
+	})
+	for _, path := range paths {
+		_ = doc.Delete(path)
+	}
+	return len(paths) > 0
 }
 
 func (e *OpenAICompatExecutor) requestNativeResponses(ctx context.Context, auth *coreauth.Auth, opts coreexecutor.Options, p *nativeResponsesRequest, reporter *helps.UsageReporter) (*http.Response, error) {
