@@ -237,6 +237,9 @@ func (e *ClaudeExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.A
 			return nil, err
 		}
 	}
+	// The next passes walk "messages" several times; read them from one
+	// flattened copy instead of rebuilding the edited array on each walk.
+	helps.FlattenDocEdits(doc)
 	helps.NormalizeClaudeToolPropertyNamesDoc(doc)
 	prepareClaudeHistoryForUpstreamDoc(ctx, doc, baseModel, from == sdktranslator.FormatOpenAIResponse, helps.APIKeyModelIsCompat(req))
 	if fp.ApplyCLIIdentity {
@@ -398,6 +401,7 @@ func (e *ClaudeExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.A
 	out := make(chan cliproxyexecutor.StreamChunk, 1)
 	go func() {
 		defer close(out)
+		responseRecorder := helps.NewAPIResponseChunkRecorder(ctx, e.cfg)
 		defer func() {
 			if errClose := decodedBody.Close(); errClose != nil {
 				log.Errorf("response body close error: %v", errClose)
@@ -466,7 +470,7 @@ func (e *ClaudeExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.A
 			}
 			for scanner.Scan() {
 				line := scanner.Bytes()
-				helps.AppendAPIResponseChunk(ctx, e.cfg, line)
+				responseRecorder.Append(line)
 				reporter.ObserveResponseModel(line)
 				streamUsage.ObserveClaudeStream(line)
 				restoredLine, errRestore := restoreClaudeOAuthToolNamesFromStreamLine(line, oauthToolNamesReverseMap)
@@ -539,7 +543,7 @@ func (e *ClaudeExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.A
 				streamUsage.ObserveClaudeSSEEvent(eventBuf.Bytes())
 				eventBuf.Reset()
 			}
-			helps.AppendAPIResponseChunk(ctx, e.cfg, line)
+			responseRecorder.Append(line)
 			reporter.ObserveResponseModel(line)
 			streamUsage.ObserveClaudeStream(line)
 			restoredLine, errRestore := restoreClaudeOAuthToolNamesFromStreamLine(line, oauthToolNamesReverseMap)

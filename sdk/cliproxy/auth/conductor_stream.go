@@ -726,7 +726,14 @@ func streamPayloadCompletionFlags(payload []byte) (completed, incomplete bool) {
 	if len(payload) == 0 {
 		return false, false
 	}
-	for _, rawLine := range bytes.Split(payload, []byte("\n")) {
+	for rest := payload; len(rest) > 0; {
+		rawLine := rest
+		if idx := bytes.IndexByte(rest, '\n'); idx >= 0 {
+			rawLine = rest[:idx]
+			rest = rest[idx+1:]
+		} else {
+			rest = nil
+		}
 		line := bytes.TrimSpace(rawLine)
 		if len(line) == 0 || bytes.HasPrefix(line, []byte(":")) || bytes.HasPrefix(line, []byte("event:")) || bytes.HasPrefix(line, []byte("id:")) || bytes.HasPrefix(line, []byte("retry:")) {
 			continue
@@ -812,6 +819,15 @@ func jsonObjectCompletionFlags(rawJSON []byte) (completed, incomplete bool) {
 }
 
 func jsonObjectCompletionFlagsWithInteractions(rawJSON []byte, includeInteractionsSSE bool) (completed, incomplete bool) {
+	// Most stream chunks are plain deltas whose members cannot change the result;
+	// skip the full decode for them.
+	if !completionFlagsMayMatter(rawJSON) {
+		return false, false
+	}
+	return decodedJSONObjectCompletionFlags(rawJSON, includeInteractionsSSE)
+}
+
+func decodedJSONObjectCompletionFlags(rawJSON []byte, includeInteractionsSSE bool) (completed, incomplete bool) {
 	var obj map[string]any
 	if err := json.Unmarshal(rawJSON, &obj); err != nil || len(obj) == 0 {
 		return false, false

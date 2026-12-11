@@ -702,3 +702,21 @@ func TestCollectResponsesToolDescriptors_TopLevelAdditionalTools(t *testing.T) {
 		t.Fatalf("list_dir priority = %d, want 1", winners["list_dir"].SourcePriority)
 	}
 }
+
+func TestResponsesToolReverseIdentityMapDoesNotAliasInput(t *testing.T) {
+	raw := []byte(`{"tools":[{"type":"function","name":"lookup_weather","parameters":{"type":"object"}}]}`)
+	got := ResponsesToolReverseIdentityMap(raw)
+	if len(got) != 1 {
+		t.Fatalf("map = %#v, want one entry", got)
+	}
+	for i := range raw {
+		raw[i] = 'x'
+	}
+	identity, ok := got["lookup_weather"]
+	if !ok {
+		t.Fatalf("map lost its key after the input was overwritten: %#v", got)
+	}
+	if identity.Name != "lookup_weather" {
+		t.Fatalf("identity name = %q after the input was overwritten", identity.Name)
+	}
+}

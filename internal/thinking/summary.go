@@ -387,6 +387,12 @@ func applySummaryConfigForProviderDoc(doc *ojson.Doc, docValid bool, format, mod
 				value = "updates"
 			}
 		}
+		// The Claude request translator already writes this display, so the
+		// registry pass usually finds it in place. Skipping that no-op Set
+		// spares a full re-serialization of the translated request.
+		if doc.Get("thinking.display").Raw == `"`+value+`"` {
+			return modified
+		}
 		if doc.Set("thinking.display", value) == nil {
 			modified = true
 		}

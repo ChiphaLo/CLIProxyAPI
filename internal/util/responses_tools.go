@@ -587,12 +587,23 @@ func ResponsesToolReverseIdentityMap(rawJSON []byte) map[string]ResponsesToolIde
 	if len(rawJSON) == 0 || !ojson.ValidBytes(rawJSON) {
 		return nil
 	}
-	root := ojson.ParseBytes(rawJSON)
+	// Read the request in place: the map keeps only a few short strings, so
+	// cloning those is far cheaper than copying the whole request up front.
+	root := ParseGJSONBytesNoCopy(rawJSON)
 	if req := root.Get("request"); req.Exists() && (req.Get("model").Exists() || req.Get("input").Exists() || req.Get("tools").Exists()) {
 		root = req
 	}
 	_, _, reverseMap := buildGeminiFunctionDeclarations(root, false)
-	return reverseMap
+	if reverseMap == nil {
+		return nil
+	}
+	detached := make(map[string]ResponsesToolIdentity, len(reverseMap))
+	for name, identity := range reverseMap {
+		identity.Name = strings.Clone(identity.Name)
+		identity.Namespace = strings.Clone(identity.Namespace)
+		detached[strings.Clone(name)] = identity
+	}
+	return detached
 }
 
 // MapResponsesToolName returns the mapped Gemini function name if present in forwardMap, else sanitized name.

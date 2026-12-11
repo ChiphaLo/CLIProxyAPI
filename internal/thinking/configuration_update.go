@@ -19,8 +19,23 @@ func MayContainConfigurationUpdate(body []byte) bool {
 	return util.MayContainLowercaseJSONMarker(body, `"configuration_update"`)
 }
 
+// inputMayContainConfigurationUpdate reports whether any input item has type
+// configuration_update, using the same per-item check as its callers. Walking
+// the items is cheaper than a byte-level marker search over large histories,
+// whose many quotes and escapes each stop the search.
 func inputMayContainConfigurationUpdate(input ojson.Result) bool {
-	return input.IsArray() && util.MayContainLowercaseJSONMarkerString(input.Raw, `"configuration_update"`)
+	if !input.IsArray() {
+		return false
+	}
+	found := false
+	input.ForEach(func(_, item ojson.Result) bool {
+		if item.Get("type").String() == "configuration_update" {
+			found = true
+			return false
+		}
+		return true
+	})
+	return found
 }
 
 // extractConfigurationUpdateConfig returns the last nonempty Responses effort update.

@@ -462,7 +462,10 @@ func (r *UsageReporter) SetTranslatedReasoningEffort(payload []byte, format stri
 }
 
 func extractEffectiveServiceTier(payload []byte) string {
-	if !util.MayContainLowercaseJSONMarker(payload, `"service_tier"`) || !ojson.ValidBytes(payload) {
+	// Only root fields are read, so one validation plus a root index costs
+	// less than a byte-level marker pre-scan, which is slow on requests with
+	// many escaped strings.
+	if !ojson.ValidBytes(payload) {
 		return ""
 	}
 	get := util.IndexRootFields(util.ParseGJSONBytesNoCopy(payload))

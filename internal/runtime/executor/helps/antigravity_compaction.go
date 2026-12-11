@@ -128,13 +128,21 @@ func HasResponsesCompactionItem(payload []byte) bool {
 
 // HasResponsesCompactionTriggerRequest reports whether req.Payload or opts.OriginalRequest contains a compaction_trigger item.
 func HasResponsesCompactionTriggerRequest(req cliproxyexecutor.Request, opts cliproxyexecutor.Options) bool {
-	return HasResponsesCompactionTrigger(req.Payload) || HasResponsesCompactionTrigger(opts.OriginalRequest)
+	if HasResponsesCompactionTrigger(req.Payload) {
+		return true
+	}
+	// The original request often shares the payload's bytes; the answer is
+	// already known then, so skip a second scan of a large request.
+	if sameByteSlice(req.Payload, opts.OriginalRequest) {
+		return false
+	}
+	return HasResponsesCompactionTrigger(opts.OriginalRequest)
 }
 
 // ResponsesCompactionSourcePayload selects the source payload containing the compaction trigger or request history.
 func ResponsesCompactionSourcePayload(req cliproxyexecutor.Request, opts cliproxyexecutor.Options) []byte {
 	payload := req.Payload
-	if !HasResponsesCompactionTrigger(payload) && HasResponsesCompactionTrigger(opts.OriginalRequest) {
+	if !sameByteSlice(payload, opts.OriginalRequest) && !HasResponsesCompactionTrigger(payload) && HasResponsesCompactionTrigger(opts.OriginalRequest) {
 		payload = opts.OriginalRequest
 	}
 	if len(payload) == 0 && len(opts.OriginalRequest) > 0 {
