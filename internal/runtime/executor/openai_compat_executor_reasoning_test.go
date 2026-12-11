@@ -138,7 +138,7 @@ func TestOpenAICompatExecutorUsesCompatibleClaudeTranslation(t *testing.T) {
 		t.Fatalf("Execute error: %v", errExecute)
 	}
 
-	assistant := ojson.GetBytes(upstreamBody, `messages.#(role=="assistant")`)
+	assistant := ojson.GetBytes(upstreamBody, "messages.0")
 	if got := assistant.Get("reasoning_content").String(); got != "prior reasoning" {
 		t.Fatalf("reasoning_content = %q, want %q; body=%s", got, "prior reasoning", upstreamBody)
 	}
@@ -148,7 +148,6 @@ func TestOpenAICompatExecutorUsesCompatibleClaudeTranslation(t *testing.T) {
 }
 
 func TestOpenAICompatExecutorAddsPlaceholderReasoningForToolCallsWithoutThinkingWhenCompat(t *testing.T) {
-	// A DeepSeek milestone instruction precedes the translated user history.
 	models := []config.PayloadModelRule{{Name: "deepseek-v4-flash", Protocol: "openai"}}
 	basePayload := `{"model":"deepseek-v4-flash","thinking":{"type":"enabled","budget_tokens":1024},"messages":[{"role":"user","content":"what time"},{"role":"assistant","content":[{"type":"tool_use","id":"call_1","name":"get_time","input":{}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"call_1","content":"12:00"}]}]}`
 	disabledPayload := `{"model":"deepseek-v4-flash","thinking":{"type":"disabled"},"messages":[{"role":"user","content":"what time"},{"role":"assistant","content":[{"type":"tool_use","id":"call_1","name":"get_time","input":{}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"call_1","content":"12:00"}]}]}`
@@ -192,7 +191,7 @@ func TestOpenAICompatExecutorAddsPlaceholderReasoningForToolCallsWithoutThinking
 			reqModel:   "deepseek-v4-flash",
 			reqPayload: basePayload,
 			payloadCfg: config.PayloadConfig{Override: []config.PayloadRule{
-				{Models: models, Params: map[string]any{"messages.2.reasoning_content": "custom-override"}},
+				{Models: models, Params: map[string]any{"messages.1.reasoning_content": "custom-override"}},
 			}},
 			wantExists:    true,
 			wantReasoning: "custom-override",
@@ -202,7 +201,7 @@ func TestOpenAICompatExecutorAddsPlaceholderReasoningForToolCallsWithoutThinking
 			reqModel:   "deepseek-v4-flash",
 			reqPayload: basePayload,
 			payloadCfg: config.PayloadConfig{Filter: []config.PayloadFilterRule{
-				{Models: models, Params: []string{"messages.2.reasoning_content"}},
+				{Models: models, Params: []string{"messages.1.reasoning_content"}},
 			}},
 			wantExists: false,
 		},
@@ -268,14 +267,7 @@ func TestOpenAICompatExecutorAddsPlaceholderReasoningForToolCallsWithoutThinking
 				}
 
 				upstreamBody := <-bodies
-				var assistant ojson.Result
-				ojson.GetBytesNoCopy(upstreamBody, "messages").ForEach(func(_, candidate ojson.Result) bool {
-					if candidate.Get("role").String() == "assistant" && candidate.Get("tool_calls").Exists() {
-						assistant = candidate
-						return false
-					}
-					return true
-				})
+				assistant := ojson.GetBytes(upstreamBody, "messages.1")
 				reasoning := assistant.Get("reasoning_content")
 				if reasoning.Exists() != tt.wantExists {
 					t.Fatalf("reasoning_content exists = %v, want %v; body=%s", reasoning.Exists(), tt.wantExists, upstreamBody)

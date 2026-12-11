@@ -16,7 +16,7 @@ import (
 	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
 )
 
-func TestDeepSeekMilestoneOutgoingRequest(t *testing.T) {
+func TestOutgoingRequestCarriesNoProgressPolicy(t *testing.T) {
 	for _, model := range []string{"deepseek-v4.1-flash", "gpt-6.1-sol"} {
 		for _, stream := range []bool{false, true} {
 			for _, format := range []sdktranslator.Format{sdktranslator.FormatOpenAI, sdktranslator.FormatOpenAIResponse} {
@@ -60,8 +60,8 @@ func TestDeepSeekMilestoneOutgoingRequest(t *testing.T) {
 					}
 					body := <-captured
 					content := ojson.GetBytes(body, "messages.0.content").String()
-					if !strings.Contains(content, "original instructions") || bytes.Contains(body, []byte("cpa-progress-policy")) != strings.HasPrefix(model, "deepseek-") {
-						t.Fatal("outgoing guidance missing or non-DeepSeek request changed")
+					if !strings.Contains(content, "original instructions") || bytes.Contains(body, []byte("cpa-progress-policy")) {
+						t.Fatal("outgoing request lost its instructions or gained a progress policy")
 					}
 					if ojson.GetBytes(body, "tools.0.function.name").String() != "inspect_project" {
 						t.Fatal("tool declaration changed")

@@ -17,8 +17,8 @@ import (
 )
 
 // Exercise the actual production route: OpenAI-compatible native Responses ->
-// Devin sidecar. Prompt steering must not invent messages or alter tool batches.
-func TestSWENativeResponsesMilestonesPreserveToolBatch(t *testing.T) {
+// Devin sidecar. CPA must forward instructions and tool batches unchanged.
+func TestSWENativeResponsesPreserveInstructionsAndToolBatch(t *testing.T) {
 	for _, stream := range []bool{false, true} {
 		t.Run(fmt.Sprint(stream), func(t *testing.T) {
 			tool1 := `{"type":"function_call","id":"fc_one","call_id":"call_one","name":"ping","arguments":"{\"value\":\"one\"}"}`
@@ -27,12 +27,12 @@ func TestSWENativeResponsesMilestonesPreserveToolBatch(t *testing.T) {
 			body := []byte(`{"model":"swe-2","instructions":"original instructions","input":[{"role":"user","content":"Do two checks."}],"tools":[` + nativeResponsesTool + `],"reasoning":{"effort":"medium"}}`)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				raw, _ := io.ReadAll(r.Body)
-				if !strings.HasPrefix(ojson.GetBytes(raw, "instructions").String(), "original instructions\n\n<cpa-progress-policy") {
-					t.Error("SWE policy missing from upstream request")
+				if ojson.GetBytes(raw, "instructions").String() != "original instructions" {
+					t.Error("SWE instructions changed in upstream request")
 				}
 				for _, path := range []string{"input", "tools", "reasoning"} {
 					if ojson.GetBytes(raw, path).Raw != ojson.GetBytes(body, path).Raw {
-						t.Errorf("policy changed %s", path)
+						t.Errorf("request changed %s", path)
 					}
 				}
 				if !stream {

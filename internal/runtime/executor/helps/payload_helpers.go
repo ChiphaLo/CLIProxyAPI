@@ -253,19 +253,6 @@ func applyPayloadConfigWithTrackedPathsForExecutorAndAuthDocWithHooks(cfg *confi
 			mutated = true
 		}
 	}
-	name := strings.ToLower(strings.TrimSpace(thinking.ParseSuffix(model).ModelName))
-	name = name[strings.LastIndex(name, "/")+1:]
-	milestone := name == "deepseek" || strings.HasPrefix(name, "deepseek-") || name == "swe" || strings.HasPrefix(name, "swe-")
-	if IsCodexUserAgent(headers) && !isCodexTargetExecutor(targetExecutor) && !strings.HasPrefix(name, "gpt-") {
-		milestone = true
-	}
-	if milestone {
-		if protocol == "devin" {
-			mutated = appendMilestoneContentDoc(doc, buildPayloadPath(root, "system_prompt")) || mutated
-		} else {
-			mutated = applyMilestoneGuidanceDoc(doc, protocol, root) || mutated
-		}
-	}
 	disableImageGenMode := config.DisableImageGenerationOff
 	if cfg != nil {
 		disableImageGenMode = cfg.DisableImageGeneration
