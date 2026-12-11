@@ -237,6 +237,9 @@ func (e *ClaudeExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.A
 			return nil, err
 		}
 	}
+	// The next passes walk "messages" several times; read them from one
+	// flattened copy instead of rebuilding the edited array on each walk.
+	helps.FlattenDocEdits(doc)
 	helps.NormalizeClaudeToolPropertyNamesDoc(doc)
 	prepareClaudeHistoryForUpstreamDoc(ctx, doc, baseModel, from == sdktranslator.FormatOpenAIResponse, helps.APIKeyModelIsCompat(req))
 	if fp.ApplyCLIIdentity {
