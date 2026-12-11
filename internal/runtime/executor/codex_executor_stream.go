@@ -216,9 +216,8 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Au
 	exhaustedReason := ""
 
 	scanner := helps.NewCodexSSEScanner(ctx, httpResp.Body, 52_428_800) // 50MB
-	scanner.SetOnLine(func(rawLine []byte) {
-		helps.AppendAPIResponseChunk(ctx, e.cfg, rawLine)
-	})
+	responseRecorder := helps.NewAPIResponseChunkRecorder(ctx, e.cfg)
+	scanner.SetOnLine(responseRecorder.Append)
 	if buffering {
 		scanner.SetBudgetChecker(func(line []byte, heldLines, heldBytes int) bool {
 			timeSinceStart := nowCodexBootstrap().Sub(bootstrapStart)

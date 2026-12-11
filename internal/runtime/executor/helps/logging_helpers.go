@@ -1172,3 +1172,37 @@ func CreditsUsed(ctx context.Context) bool {
 	}
 	return false
 }
+
+// APIResponseChunkRecorder appends upstream response chunks for a single
+// stream. It resolves the error-only deferred capture holder once instead of
+// walking the context chain for every line.
+type APIResponseChunkRecorder struct {
+	ctx      context.Context
+	cfg      *config.Config
+	deferred *logging.DeferredAPICapture
+	resolved bool
+}
+
+// NewAPIResponseChunkRecorder returns a recorder bound to ctx and cfg. It must
+// not be shared between goroutines.
+func NewAPIResponseChunkRecorder(ctx context.Context, cfg *config.Config) *APIResponseChunkRecorder {
+	return &APIResponseChunkRecorder{ctx: ctx, cfg: cfg}
+}
+
+// Append behaves like AppendAPIResponseChunk for the recorder's context.
+func (r *APIResponseChunkRecorder) Append(chunk []byte) {
+	if r == nil {
+		return
+	}
+	if requestLogCaptureEnabled(r.cfg) {
+		AppendAPIResponseChunk(r.ctx, r.cfg, chunk)
+		return
+	}
+	if !r.resolved {
+		r.deferred = resolveDeferredAPICapture(r.ctx, r.cfg)
+		r.resolved = true
+	}
+	if r.deferred != nil {
+		r.deferred.AppendResponseChunk(chunk)
+	}
+}
