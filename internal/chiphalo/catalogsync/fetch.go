@@ -20,9 +20,9 @@ import (
 
 const OfficialModelsURL = "https://chatgpt.com/backend-api/codex/models"
 
-// DefaultClientVersion tracks the current stable Codex CLI. The official
-// catalog hides models whose minimal_client_version exceeds this value
-// (gpt-6.3-astra requires 0.177.0).
+// DefaultClientVersion is the floor used when the npm registry is unreachable.
+// The official catalog hides models whose minimal_client_version exceeds the
+// requested value, so Fetch raises it to the newest stable Codex CLI release.
 const DefaultClientVersion = "0.177.1"
 
 var versionPattern = regexp.MustCompile(`^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$`)
@@ -65,6 +65,9 @@ type Snapshot struct {
 type Fetcher struct {
 	Transport     quota.TransportFactory
 	ClientVersion string
+	// Latest reports the newest stable client version. When nil and the
+	// official transport is used, the cached npm registry lookup is applied.
+	Latest func(ctx context.Context, proxy string) string
 }
 
 func safeText(value any, limit int) string {
@@ -167,6 +170,15 @@ func (f Fetcher) Fetch(ctx context.Context, credential quota.Credential) ([]Mode
 	}
 	if !versionPattern.MatchString(version) {
 		return nil, errors.New("catalog client version invalid")
+	}
+	latest := f.Latest
+	if latest == nil && f.Transport == nil {
+		latest = func(ctx context.Context, proxy string) string { return LatestStableVersion(ctx, nil, proxy) }
+	}
+	if latest != nil {
+		if newest := latest(ctx, credential.Proxy); CompareVersions(newest, version) > 0 {
+			version = newest
+		}
 	}
 	factory := f.Transport
 	if factory == nil {
