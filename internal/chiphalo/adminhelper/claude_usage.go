@@ -37,6 +37,9 @@ func (s *Service) claudeUsage(ctx context.Context) Result {
 		return failure("Claude quota unavailable")
 	}
 	defer r.Body.Close()
+	if r.StatusCode == http.StatusTooManyRequests {
+		return failure("Claude quota rate limited")
+	}
 	if r.StatusCode != 200 {
 		return failure("Claude quota unavailable")
 	}

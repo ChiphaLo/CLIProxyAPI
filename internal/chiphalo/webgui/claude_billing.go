@@ -49,6 +49,10 @@ func addClaudePeriod(sum *claudePeriod, row billing.Row, prices map[string]*bill
 
 func (s *Server) claudeAccountResponse(w http.ResponseWriter, r *http.Request) {
 	value, err := s.call(r.Context(), "claude_usage", nil)
+	if err == nil && value["error"] == "Claude quota rate limited" {
+		reject(w, 429, "Claude 官方额度查询被限流，请稍后刷新")
+		return
+	}
 	if err != nil || value["ok"] != true {
 		reject(w, 503, "Claude 官方额度暂不可用")
 		return

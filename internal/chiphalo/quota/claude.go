@@ -8,6 +8,7 @@ import (
 	"math"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -23,12 +24,14 @@ type ClaudeWindow struct {
 }
 
 type ClaudeSnapshot struct {
-	ID       string        `json:"id"`
-	Prefix   string        `json:"prefix"`
-	Updated  int64         `json:"updated_at"`
-	Source   string        `json:"source"`
-	FiveHour *ClaudeWindow `json:"five_hour"`
-	Weekly   *ClaudeWindow `json:"weekly"`
+	Stale       bool          `json:"stale,omitempty"`
+	RateLimited bool          `json:"rate_limited,omitempty"`
+	ID          string        `json:"id"`
+	Prefix      string        `json:"prefix"`
+	Updated     int64         `json:"updated_at"`
+	Source      string        `json:"source"`
+	FiveHour    *ClaudeWindow `json:"five_hour"`
+	Weekly      *ClaudeWindow `json:"weekly"`
 }
 
 func (s ClaudeSnapshot) Validate() error {
@@ -121,6 +124,9 @@ func (f Fetcher) FetchClaude(ctx context.Context, token, proxy, id string, now i
 		return ClaudeSnapshot{}, errors.New("Claude official quota unavailable")
 	}
 	defer response.Body.Close()
+	if response.StatusCode == http.StatusTooManyRequests {
+		return ClaudeSnapshot{}, &ClaudeRateLimit{RetryAfter: response.Header.Get("Retry-After")}
+	}
 	if response.StatusCode != 200 {
 		return ClaudeSnapshot{}, errors.New("Claude official quota unavailable")
 	}
@@ -129,4 +135,19 @@ func (f Fetcher) FetchClaude(ctx context.Context, token, proxy, id string, now i
 		return ClaudeSnapshot{}, errors.New("Claude official quota unavailable")
 	}
 	return ProjectClaude(raw, id, now)
+}
+
+type ClaudeRateLimit struct{ RetryAfter string }
+
+func (*ClaudeRateLimit) Error() string { return "Claude quota rate limited" }
+
+func (e *ClaudeRateLimit) RetryAt(now int64) int64 {
+	floor := now + 600
+	if seconds, err := strconv.ParseUint(e.RetryAfter, 10, 32); err == nil {
+		return max(floor, now+int64(seconds))
+	}
+	if date, err := http.ParseTime(e.RetryAfter); err == nil {
+		return max(floor, date.Unix())
+	}
+	return floor
 }
