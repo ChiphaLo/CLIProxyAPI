@@ -9,7 +9,7 @@ import (
 // The official catalog filters by minimal_client_version; an outdated default
 // silently hides newly released models from discovery and review.
 func TestDefaultClientVersionExposesCurrentModels(t *testing.T) {
-	const gpt62Minimum = "0.166.0"
+	const newestMinimum = "0.177.0" // gpt-6.3-astra
 	if !versionPattern.MatchString(DefaultClientVersion) || ClientVersion("other-agent") != DefaultClientVersion {
 		t.Fatal("default client version must be valid and used without a trusted Codex header")
 	}
@@ -28,13 +28,13 @@ func TestDefaultClientVersionExposesCurrentModels(t *testing.T) {
 		}
 		return out
 	}
-	got, minimum := parse(DefaultClientVersion), parse(gpt62Minimum)
+	got, minimum := parse(DefaultClientVersion), parse(newestMinimum)
 	for i := range got {
 		if got[i] > minimum[i] {
 			return
 		}
 		if got[i] < minimum[i] {
-			t.Fatalf("DefaultClientVersion %s hides models requiring %s", DefaultClientVersion, gpt62Minimum)
+			t.Fatalf("DefaultClientVersion %s hides models requiring %s", DefaultClientVersion, newestMinimum)
 		}
 	}
 }
