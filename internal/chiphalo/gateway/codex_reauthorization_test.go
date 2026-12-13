@@ -143,8 +143,8 @@ func TestCodexReauthorizationBindsMemberAndUpdatesOnlyItsCredential(t *testing.T
 	if out := complete("codex-member", state, "valid-code"); out["error"] != "codex_login_expired_or_mismatch" || exchanges != 0 {
 		t.Fatal("another account accepted the session")
 	}
-	for _, code := range []string{"wrong-member-code", "wrong-workspace-code"} {
-		if out := complete("codex2-member", state, code); out["error"] != "codex_login_wrong_account" {
+	for code, want := range map[string]string{"wrong-member-code": "codex_login_wrong_email", "wrong-workspace-code": "codex_login_wrong_workspace"} {
+		if out := complete("codex2-member", state, code); out["error"] != want {
 			t.Fatal("wrong identity not rejected:", out)
 		}
 		checkUnchanged(secondPath, raw)

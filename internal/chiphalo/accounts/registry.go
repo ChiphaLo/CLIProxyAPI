@@ -230,32 +230,82 @@ func credentialIdentity(metadata map[string]any) ([32]byte, error) {
 	if strings.TrimSpace(email) == "" || workspace == "" {
 		return [32]byte{}, fmt.Errorf("OAuth credential lacks a stable member identity")
 	}
-	subject := ""
-	if token, _ := metadata["id_token"].(string); token != "" {
-		parts := strings.Split(token, ".")
-		if len(parts) != 3 {
-			return [32]byte{}, fmt.Errorf("invalid OAuth identity token")
-		}
-		claimsRaw, err := base64.RawURLEncoding.DecodeString(parts[1])
-		if err != nil || len(claimsRaw) > 64*1024 {
-			return [32]byte{}, fmt.Errorf("invalid OAuth identity claims")
-		}
-		var claims struct {
-			Sub   string `json:"sub"`
-			Email string `json:"email"`
-		}
-		if privatefile.Decode(claimsRaw, &claims) != nil || claims.Sub == "" {
-			return [32]byte{}, fmt.Errorf("OAuth identity claims lack a subject")
-		}
-		if claims.Email != "" && !strings.EqualFold(claims.Email, email) {
-			return [32]byte{}, fmt.Errorf("OAuth credential member identity is inconsistent")
-		}
-		subject = claims.Sub
+	subject, err := memberSubject(metadata, email)
+	if err != nil {
+		return [32]byte{}, err
 	}
 	// This is an identity consistency check on already trusted local credentials,
 	// not a claim that decoding a JWT verifies its cryptographic signature.
 	encoded, _ := json.Marshal([]string{workspace, strings.ToLower(strings.TrimSpace(email)), subject})
 	return sha256.Sum256(encoded), nil
+}
+
+// memberSubject prefers the OpenAI user ID. The OIDC sub names the login
+// connection (google-oauth2|…, auth0|…, apple|…), so signing in to the same
+// member with another method must not look like a different member.
+func memberSubject(metadata map[string]any, email string) (string, error) {
+	token, _ := metadata["id_token"].(string)
+	if token == "" {
+		return "", nil
+	}
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		return "", fmt.Errorf("invalid OAuth identity token")
+	}
+	claimsRaw, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil || len(claimsRaw) > 64*1024 {
+		return "", fmt.Errorf("invalid OAuth identity claims")
+	}
+	var claims struct {
+		Sub   string `json:"sub"`
+		Email string `json:"email"`
+		Auth  struct {
+			ChatGPTUserID string `json:"chatgpt_user_id"`
+			UserID        string `json:"user_id"`
+		} `json:"https://api.openai.com/auth"`
+	}
+	if privatefile.Decode(claimsRaw, &claims) != nil || claims.Sub == "" {
+		return "", fmt.Errorf("OAuth identity claims lack a subject")
+	}
+	if claims.Email != "" && !strings.EqualFold(claims.Email, email) {
+		return "", fmt.Errorf("OAuth credential member identity is inconsistent")
+	}
+	for _, id := range []string{claims.Auth.ChatGPTUserID, claims.Auth.UserID} {
+		if strings.HasPrefix(id, "user-") {
+			return id, nil
+		}
+	}
+	return claims.Sub, nil
+}
+
+// IdentityDifference names the first differing identity component between a
+// registered credential and a replacement grant: "email", "workspace",
+// "member" or "token". It returns "" when both describe the same member.
+func IdentityDifference(current, replacement map[string]any) string {
+	currentEmail, _ := current["email"].(string)
+	email, _ := replacement["email"].(string)
+	if strings.TrimSpace(email) == "" {
+		return "token"
+	}
+	if !strings.EqualFold(strings.TrimSpace(currentEmail), strings.TrimSpace(email)) {
+		return "email"
+	}
+	workspace, _ := replacement["account_id"].(string)
+	if workspace == "" {
+		return "token"
+	}
+	if current["account_id"] != workspace {
+		return "workspace"
+	}
+	before, errBefore := memberSubject(current, currentEmail)
+	after, errAfter := memberSubject(replacement, email)
+	if errAfter != nil {
+		return "token"
+	}
+	if errBefore != nil || before != after {
+		return "member"
+	}
+	return ""
 }
 
 func parseModels(raw []byte) (map[string]bool, error) {

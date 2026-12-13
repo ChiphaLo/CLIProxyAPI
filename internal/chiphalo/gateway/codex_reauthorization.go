@@ -20,6 +20,7 @@ import (
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/misc"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
+	log "github.com/sirupsen/logrus"
 )
 
 const codexLoginTTL = 10 * time.Minute
@@ -205,11 +206,20 @@ func (s *codexReauthorization) complete(ctx context.Context, in codexLoginReques
 	}
 	validIdentity := registry.ValidateCredentialIdentity
 	identityMismatch := errors.New("codex_login_wrong_account")
+	var mismatch error
 	if !s.now().Before(login.expires) {
 		return errors.New("codex_login_expired_or_mismatch")
 	}
 	saved, err := s.manager.ReplaceCodexOAuthGrant(ctx, b.AuthID, login.epoch, tokens, func(current, replacement *coreauth.Auth) error {
-		if validIdentity(current) != nil || validIdentity(replacement) != nil {
+		if validIdentity(current) != nil {
+			return identityMismatch
+		}
+		if reason := accounts.IdentityDifference(current.Metadata, replacement.Metadata); reason != "" {
+			mismatch = errors.New("codex_login_wrong_" + reason)
+			log.Warnf("codex reauthorization rejected for %s: %s differs (plan=%s)", b.Prefix, reason, tokens.PlanType)
+			return identityMismatch
+		}
+		if validIdentity(replacement) != nil {
 			return identityMismatch
 		}
 		fresh, binding, active := s.target(in.Account)
@@ -219,6 +229,9 @@ func (s *codexReauthorization) complete(ctx context.Context, in codexLoginReques
 		return nil
 	})
 	if errors.Is(err, identityMismatch) {
+		if mismatch != nil {
+			return mismatch
+		}
 		return identityMismatch
 	}
 	if err != nil || !saved {
