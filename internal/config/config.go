@@ -15,6 +15,10 @@ type Config struct {
 	// ClaudeQuotaEndpoint enables a read-only, API-key-authenticated quota
 	// projection for the isolated single-account Claude core. Disabled by default.
 	ClaudeQuotaEndpoint bool `yaml:"claude-quota-endpoint,omitempty" json:"-"`
+	// ClaudeReauthorizationEndpoint enables the API-key-authenticated OAuth
+	// re-login route of the isolated single-account Claude core. It replaces
+	// the grant of the existing account only. Disabled by default.
+	ClaudeReauthorizationEndpoint bool `yaml:"claude-reauthorization-endpoint,omitempty" json:"-"`
 	// ServerResponseCompression is the JSON-visible mirror of the downstream
 	// response compression settings (YAML: server.response-compression).
 	ServerResponseCompression ResponseCompressionConfig `yaml:"-" json:"response-compression"`

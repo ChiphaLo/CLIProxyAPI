@@ -364,6 +364,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.accountResponse(w, r)
 	case path == "/api/claude-account" && r.Method == "GET":
 		s.claudeAccountResponse(w, r)
+	case path == "/api/claude-account/reauthorize":
+		if r.Method != "POST" {
+			w.Header().Set("Allow", http.MethodPost)
+			reject(w, 405, "method not allowed")
+			return
+		}
+		s.forward(w, r, "claude_reauthorization", body)
 	case path == "/api/workbuddy-credits" && r.Method == "GET":
 		s.forward(w, r, "workbuddy_credits", nil)
 	case path == "/api/oauth-reset-credits" && r.Method == "GET":

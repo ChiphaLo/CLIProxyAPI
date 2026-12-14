@@ -83,6 +83,9 @@ func (s *Service) dispatchContext(ctx context.Context, op string, payload map[st
 	if op == codexReauthorizationOp {
 		return s.codexReauthorization(ctx, payload)
 	}
+	if op == claudeReauthorizationOp {
+		return s.claudeReauthorization(ctx, payload)
+	}
 	if op == "codex_account_models" {
 		select {
 		case s.probeSlots <- struct{}{}:

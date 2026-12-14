@@ -1786,6 +1786,13 @@ function openProviderEditor(id){
       <div class="field"><label class="form-label">上游协议</label><select class="form-input" data-field="upstreamProtocol"><option value="chat" ${p.upstreamProtocol!=="responses"&&p.upstreamProtocol!=="messages"&&p.type!=="anthropic"?"selected":""}>Chat Completions</option><option value="responses" ${p.upstreamProtocol==="responses"?"selected":""}>Responses</option><option value="messages" ${p.upstreamProtocol==="messages"||p.type==="anthropic"?"selected":""}>Anthropic Messages · Claude</option></select></div>
       <div class="field wide"><label class="form-label">上游 API Key</label><input class="form-input mono" data-field="apiKey" type="password" placeholder="${creating?"输入上游 API Key":(p.hasApiKey?"已保存 · 留空保持不变":"尚未保存 API Key")}" autocomplete="new-password"></div>
     </div>
+    ${!creating&&p.id===CLAUDE_NATIVE_PROVIDER?`<div><button type="button" class="btn btn-secondary btn-sm" data-claude-reauth>重新授权</button></div>
+    <form data-claude-reauth-form hidden method="post" autocomplete="off">
+      <p class="hint"><a data-claude-auth-link target="_blank" rel="noopener noreferrer">打开 Claude 登录</a>（10 分钟内有效）</p>
+      <div class="field"><label class="form-label" for="claudeOAuthCallback">授权回调地址</label><input id="claudeOAuthCallback" class="form-input" type="password" placeholder="http://localhost:54545/callback?…" required maxlength="8192" autocapitalize="none" spellcheck="false"></div>
+      <div style="margin-top:8px"><button type="submit" class="btn btn-primary btn-sm">确认更新凭据</button></div>
+    </form>
+    <div data-claude-reauth-result role="status"></div>`:""}
     <div class="divider"></div>
     <div class="row"><h3 class="subhead grow">模型映射</h3></div>
     <div class="provider-actions"><button class="btn btn-secondary btn-sm" data-role="test">测试 /models</button><button class="btn btn-secondary btn-sm" data-role="fetch-models">获取模型列表</button><button class="btn btn-secondary btn-sm" data-role="add-model">添加模型</button><span class="muted" data-role="output"></span></div>
@@ -1799,6 +1806,7 @@ function openProviderEditor(id){
   </div>`;
   $("#sheetBack").classList.add("on"); s.classList.add("on");
   const editor=s.querySelector(".provider-editor");
+  if(editor.querySelector('[data-claude-reauth]')) bindClaudeReauthorization(editor);
   let providerPrices={};
   const refreshProviderPrices=()=>renderProviderPrices(editor,p,providerPrices);
   p._onPricesChanged=refreshProviderPrices;
@@ -2325,6 +2333,55 @@ function openCodexAccountEditor(id,cx){
     renderProviderPrices(editor,priceProvider,effective);editor.querySelector('[data-codex-prices]').disabled=false;
   }).catch(e=>{if(editor.isConnected)editor.querySelector('[data-role="provider-prices"]').textContent='价格读取失败：'+e.message;});
   editor.querySelector('[data-codex-prices]').onclick=async function(){this.disabled=true;try{prices=await saveProviderPrices(editor,prices);toast('模型价格已保存');}catch(e){toast(e.message,'err');}finally{this.disabled=false;}};
+}
+
+// The isolated Claude OAuth core is the provider whose vault key the helper uses.
+const CLAUDE_NATIVE_PROVIDER='claude_native';
+function bindClaudeReauthorization(editor){
+  const start=editor.querySelector('[data-claude-reauth]'),form=editor.querySelector('[data-claude-reauth-form]');
+  const result=editor.querySelector('[data-claude-reauth-result]'),link=form.querySelector('a'),submit=form.querySelector('button');
+  const messages={
+    invalid_claude_callback:'请粘贴登录后地址栏的完整 localhost 回调地址。',
+    claude_login_expired_or_mismatch:'授权链接已失效或不属于当前账号，请重新生成。',
+    claude_login_wrong_account:'登录的 Claude 账号与当前账号不同，凭据未更新。请用原账号重新登录。',
+    claude_login_wrong_organization:'登录时选择的组织与当前账号不同，凭据未更新。请重新生成链接并选择原组织。',
+    claude_token_exchange_failed:'Anthropic 未接受本次授权，请重新生成登录链接。',
+    claude_credential_update_unconfirmed:'未能确认凭据已保存，请检查账号状态。',
+    claude_login_busy:'当前账号正在更新凭据，请稍后重试。',
+    claude_account_ambiguous:'Claude 核心里有多个账号，无法确定要更新哪一个。',
+    claude_account_identity_unavailable:'当前 Claude 凭据缺少账号标识，无法核对登录身份。'
+  };
+  const active=()=>editor.isConnected&&$("#sheet").classList.contains("on");
+  const post=(action,extra)=>api('/claude-account/reauthorize',{method:'POST',body:JSON.stringify({action,...extra})});
+  start.onclick=async()=>{
+    start.disabled=true;form.hidden=true;form.reset();link.removeAttribute('href');result.textContent='正在生成登录链接…';
+    try{
+      const data=await post('start');
+      if(!active())return;
+      const u=new URL(data.url);
+      if(u.origin!=='https://claude.ai'||u.pathname!=='/oauth/authorize'||u.username||u.password)throw new Error('invalid_url');
+      link.href=u.href;form.hidden=false;start.textContent='重新生成链接';result.textContent='';
+      link.focus();
+    }catch(e){if(active())result.textContent=messages[e.message]||'暂时无法生成 Claude 授权链接。';}
+    finally{start.disabled=false;}
+  };
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(submit.disabled)return;
+    const callback_url=form.querySelector('input').value.trim();
+    if(!callback_url)return;
+    form.reset();start.disabled=true;submit.disabled=true;result.textContent='正在验证账号并更新凭据…';
+    try{
+      await post('complete',{callback_url});
+      if(!active())return;
+      form.hidden=true;link.removeAttribute('href');start.textContent='重新授权';
+      result.textContent='授权已更新，无需重启。';
+    }catch(e){
+      if(!active())return;
+      if(e.message!=='invalid_claude_callback'){form.hidden=true;link.removeAttribute('href');}
+      result.textContent=messages[e.message]||'未能确认授权结果，请检查账号状态。';
+    }finally{start.disabled=false;submit.disabled=false;}
+  };
 }
 
 function bindCodexReauthorization(editor,id){
