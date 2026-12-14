@@ -29,8 +29,9 @@ var operations = map[string]bool{
 	"workbuddy_credits": true,
 	"claude_usage":      true,
 	"codex_accounts":    true, "update_codex_account": true, "codex_account_models": true,
-	scheduledTestOp:        true,
-	codexReauthorizationOp: true,
+	scheduledTestOp:         true,
+	codexReauthorizationOp:  true,
+	claudeReauthorizationOp: true,
 }
 
 type Result map[string]any

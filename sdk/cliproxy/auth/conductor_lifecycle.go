@@ -851,6 +851,10 @@ func (m *Manager) updateInternalLockedWithOptions(ctx context.Context, base, aut
 			m.mu.Unlock()
 			return nil, false, baseSuperseded, false, fmt.Errorf("persist Codex reauthorization: %w", errPersist)
 		}
+		if isClaudeReauthorization(ctx) {
+			m.mu.Unlock()
+			return nil, false, baseSuperseded, false, fmt.Errorf("persist Claude reauthorization: %w", errPersist)
+		}
 		if persistMetaMint {
 			m.mu.Unlock()
 			return nil, false, baseSuperseded, false, fmt.Errorf("persist meta auth: %w", errPersist)

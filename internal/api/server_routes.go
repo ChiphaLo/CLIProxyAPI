@@ -74,6 +74,9 @@ func (s *Server) setupRoutes() {
 		if s.cfg.ClaudeQuotaEndpoint {
 			v1.GET("/claude/usage", s.claudeQuotaHandler())
 		}
+		if s.cfg.ClaudeReauthorizationEndpoint {
+			v1.POST("/claude/reauthorization", newClaudeReauthorization(s).serve)
+		}
 		v1.GET("/models/*model", func(c *gin.Context) {
 			c.Set(handlers.ModelDetailIDContextKey, strings.TrimPrefix(c.Param("model"), "/"))
 			s.unifiedModelsHandler(openaiHandlers, claudeCodeHandlers)(c)
