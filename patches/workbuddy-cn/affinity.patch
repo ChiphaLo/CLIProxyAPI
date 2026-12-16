@@ -1,0 +1,317 @@
+diff --git a/chat_affinity.go b/chat_affinity.go
+new file mode 100644
+index 0000000..967995a
+--- /dev/null
++++ b/chat_affinity.go
+@@ -0,0 +1,63 @@
++package main
++
++import (
++	"crypto/sha256"
++	"encoding/json"
++	"fmt"
++	"net/http"
++	"strings"
++)
++
++// Stored on a per-request client copy, never on the shared transport.
++type chatAffinity struct{ hint, model string }
++
++func chatSession(h http.Header) chatAffinity {
++	for _, key := range []string{"X-Conversation-ID", "Conversation_id", "Session_id", "X-Session-ID"} {
++		if v := strings.TrimSpace(h.Get(key)); v != "" && len(v) <= 512 {
++			return chatAffinity{hint: "session:" + v}
++		}
++	}
++	return chatAffinity{}
++}
++
++func (a *chatAffinity) resolve(doc map[string]json.RawMessage, messages []map[string]json.RawMessage) {
++	a.model = strings.ToLower(rawStringField(doc, "model"))
++	if a.model != "deepseek-v4.1-flash" || a.hint != "" {
++		return
++	}
++	for _, key := range []string{"conversation_id", "session_id", "prompt_cache_key"} {
++		if v := strings.TrimSpace(rawStringField(doc, key)); v != "" && len(v) <= 512 {
++			a.hint = key + ":" + v
++			return
++		}
++	}
++	// The compatibility hop may strip session headers. Use a distinctive
++	// historical tool call, never a shared system prompt or greeting alone.
++	var user []byte
++	for _, msg := range messages {
++		if roleOf(msg) == "user" && user == nil {
++			user = msg["content"]
++		}
++		if len(user) == 0 {
++			continue
++		}
++		for _, id := range assistantToolCallIDs(msg) {
++			if len(id) >= 16 && len(id) <= 512 {
++				a.hint = fmt.Sprintf("tool:%x:%s", sha256.Sum256(user), id)
++				return
++			}
++		}
++	}
++}
++
++func (a chatAffinity) apply(h http.Header, c *workBuddyCredentials) {
++	applyChatConversationHeaders(h)
++	if a.model != "deepseek-v4.1-flash" || a.hint == "" || c.UID == "" || variantForCredentials(c) != variantCn {
++		return
++	}
++	seed, _ := json.Marshal([]string{"wb-cn-v1", c.EnterpriseID, c.UID, a.model, a.hint})
++	b := sha256.Sum256(seed)
++	b[6] = b[6]&15 | 0x80
++	b[8] = b[8]&63 | 0x80
++	h.Set("X-Conversation-ID", fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:16]))
++}
+diff --git a/chat_affinity_test.go b/chat_affinity_test.go
+new file mode 100644
+index 0000000..0d6d32b
+--- /dev/null
++++ b/chat_affinity_test.go
+@@ -0,0 +1,77 @@
++package main
++
++import (
++	"fmt"
++	"net/http"
++	"net/http/httptest"
++	"strings"
++	"testing"
++)
++
++func TestCNChatAffinity(t *testing.T) {
++	ch := make(chan http.Header, 16)
++	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		ch <- r.Header.Clone()
++		fmt.Fprint(w, "data: [DONE]\n\n")
++	}))
++	defer s.Close()
++	old := copilotHostValue()
++	setCopilotHost(s.URL)
++	defer setCopilotHost(old)
++	send := func(session, uid, model, id, tail string, stream bool) http.Header {
++		h := http.Header{}
++		h.Set("Session_id", session)
++		client := *workBuddyUpstream
++		client.affinity = chatSession(h)
++		body := []byte(fmt.Sprintf(`{"model":%q,"messages":[{"role":"user","content":"hi"},{"role":"assistant","tool_calls":[{"id":%q,"type":"function","function":{"name":"foo","arguments":"{}"}}]},{"role":"tool","tool_call_id":%q,"content":%q}]}`, model, id, id, tail))
++		b, _, err := prepareChat(body, model, &client.affinity)
++		if err != nil {
++			t.Fatal(err)
++		}
++		plain, _, err := prepareUpstreamBody(body, model)
++		if err != nil || string(b) != string(plain) {
++			t.Fatal("body changed")
++		}
++		c := &workBuddyCredentials{Domain: "copilot.tencent.com", UID: uid, AccessToken: "test"}
++		if stream {
++			_, _, err = client.chatCompletionsStream(t.Context(), c, b, func([]byte) error { return nil })
++		} else {
++			_, _, _, err = client.chatCompletions(t.Context(), c, b)
++		}
++		if err != nil {
++			t.Fatal(err)
++		}
++		return <-ch
++	}
++	const m = "deepseek-v4.1-flash"
++	const id = "call_0123456789abcdef"
++	key := "X-Conversation-ID"
++	a := send("first", "u", m, id, "a", false)
++	b := send("first", "u", m, id+"2", "b", true)
++	if a.Get(key) == "" || a.Get(key) != b.Get(key) || strings.Contains(a.Get(key), "first") {
++		t.Fatal("unstable session")
++	}
++	for _, k := range []string{"X-Conversation-Message-ID", "X-Conversation-Request-ID"} {
++		if a.Get(k) == b.Get(k) {
++			t.Fatal(k)
++		}
++	}
++	for _, other := range []http.Header{send("second", "u", m, id, "a", true), send("first", "v", m, id, "a", true)} {
++		if other.Get(key) == a.Get(key) {
++			t.Fatal("scope collision")
++		}
++	}
++	x := send("", "u", m, id, "a", true).Get(key)
++	if x != send("", "u", m, id, "b", true).Get(key) || x == send("", "u", m, id+"2", "a", true).Get(key) {
++		t.Fatal("tool history")
++	}
++	for _, model := range []string{m, "other"} {
++		session := ""
++		if model != m {
++			session = "first"
++		}
++		if send(session, "u", model, "1", "a", true).Get(key) == send(session, "u", model, "1", "a", true).Get(key) {
++			t.Fatal("unexpected reuse")
++		}
++	}
++}
+diff --git a/executor.go b/executor.go
+index 76ef27f..9c62568 100644
+--- a/executor.go
++++ b/executor.go
+@@ -80,6 +80,10 @@ func decodeExecutorRequest(request []byte) (executorRequest, []byte, *workBuddyC
+ //  1. strip a recognised "provider/" prefix  (V1/o.k step 6/8)
+ //  2. resolve "" and "auto" to the configured default  (a2/b.java k())
+ func prepareUpstreamBody(body []byte, requestedModel string) ([]byte, string, error) {
++	return prepareChat(body, requestedModel, nil)
++}
++
++func prepareChat(body []byte, requestedModel string, affinity *chatAffinity) ([]byte, string, error) {
+ 	requested := strings.TrimSpace(requestedModel)
+ 	if requested == "" {
+ 		if meta, okMeta := parseRequestMeta(body); okMeta {
+@@ -104,7 +108,7 @@ func prepareUpstreamBody(body []byte, requestedModel string) ([]byte, string, er
+ 	// Normalise the message array into the shape the upstream accepts. Without
+ 	// this a client sending a "developer" role or an interrupted tool batch gets
+ 	// "request illegal" (codes 11128 / 11148) for every turn.
+-	normalised, errNormalise := normaliseUpstreamBody(rewritten)
++	normalised, errNormalise := normaliseChat(rewritten, affinity)
+ 	if errNormalise != nil {
+ 		return nil, "", errNormalise
+ 	}
+@@ -462,13 +466,15 @@ func executorExecute(request []byte) ([]byte, error) {
+ 
+ 	// The resolved model is what the cooldown must be keyed by; see the streaming
+ 	// path for why req.Model alone is not enough.
+-	upstreamBody, model, errPrepare := prepareUpstreamBody(body, req.Model)
++	client := *workBuddyUpstream
++	client.affinity = chatSession(req.Headers)
++	upstreamBody, model, errPrepare := prepareChat(body, req.Model, &client.affinity)
+ 	if errPrepare != nil {
+ 		return errorEnvelope("invalid_request", errPrepare.Error(), 400), nil
+ 	}
+ 
+ 	ctx := context.Background()
+-	status, headers, respBody, errChat := workBuddyUpstream.chatCompletions(ctx, creds, upstreamBody)
++	status, headers, respBody, errChat := client.chatCompletions(ctx, creds, upstreamBody)
+ 	if errChat != nil {
+ 		// Network-level failure: no upstream body to classify.
+ 		reportExecutorFailure(creds, executorAuthIndex(req), model, http.StatusBadGateway, []byte(errChat.Error()))
+@@ -490,7 +496,7 @@ func executorExecute(request []byte) ([]byte, error) {
+ 			return errorEnvelope("invalid_request", errForce.Error(), 400), nil
+ 		}
+ 		var frames [][]byte
+-		_, streamHeaders, errStream := workBuddyUpstream.chatCompletionsStream(ctx, creds, streamBody, func(frame []byte) error {
++		_, streamHeaders, errStream := client.chatCompletionsStream(ctx, creds, streamBody, func(frame []byte) error {
+ 			if payload, keep := sseFrameToBareJSON(frame); keep {
+ 				frames = append(frames, payload)
+ 			}
+@@ -592,12 +598,14 @@ func executorExecuteStream(request []byte) ([]byte, error) {
+ 	// cooldown has to be keyed by: it is the name the router will look up on the
+ 	// next attempt. Using req.Model alone left model empty whenever the host
+ 	// omitted it, which silently demoted a throttle to an account-level cooldown.
+-	upstreamBody, model, errPrepare := prepareUpstreamBody(body, req.Model)
++	client := *workBuddyUpstream
++	client.affinity = chatSession(req.Headers)
++	upstreamBody, model, errPrepare := prepareChat(body, req.Model, &client.affinity)
+ 	if errPrepare != nil {
+ 		return errorEnvelope("invalid_request", errPrepare.Error(), 400), nil
+ 	}
+ 
+-	go pumpUpstreamStreamIntoHost(streamID, creds, executorAuthIndex(req), upstreamBody, model)
++	go client.pumpUpstreamStreamIntoHost(streamID, creds, executorAuthIndex(req), upstreamBody, model)
+ 
+ 	return okEnvelope(streamChunkEnvelope{
+ 		Headers: http.Header{"Content-Type": []string{"text/event-stream"}},
+@@ -611,7 +619,7 @@ func executorExecuteStream(request []byte) ([]byte, error) {
+ // chunk exists; see that function for why. The recover mirrors the official
+ // example: a panic here would otherwise leave the stream open and the client
+ // waiting on a connection nobody will ever close.
+-func pumpUpstreamStreamIntoHost(streamID string, creds *workBuddyCredentials, authIndex string, upstreamBody []byte, model string) {
++func (client *workBuddyClient) pumpUpstreamStreamIntoHost(streamID string, creds *workBuddyCredentials, authIndex string, upstreamBody []byte, model string) {
+ 	defer func() {
+ 		if recovered := recover(); recovered != nil {
+ 			closeHostStream(streamID, fmt.Sprintf("upstream stream panic: %v", recovered))
+@@ -621,7 +629,7 @@ func pumpUpstreamStreamIntoHost(streamID string, creds *workBuddyCredentials, au
+ 	var emitted int
+ 	var frameError string
+ 	ctx := context.Background()
+-	_, _, errStream := workBuddyUpstream.chatCompletionsStream(ctx, creds, upstreamBody, func(frame []byte) error {
++	_, _, errStream := client.chatCompletionsStream(ctx, creds, upstreamBody, func(frame []byte) error {
+ 		// Check the raw frame: extractStreamError parses "data:" lines, so it
+ 		// has to see the frame before the prefix is stripped.
+ 		//
+@@ -814,19 +822,21 @@ func executorHTTPRequest(request []byte) ([]byte, error) {
+ 		return errorEnvelope("invalid_auth", errParse.Error(), 401), nil
+ 	}
+ 
++	client := *workBuddyUpstream
++	client.affinity = chatSession(req.Headers)
+ 	body := req.Body
+ 	if len(body) > 0 {
+ 		var doc map[string]json.RawMessage
+ 		if errUnmarshal := json.Unmarshal(body, &doc); errUnmarshal == nil {
+ 			if _, has := doc["model"]; has {
+-				if rewritten, _, errPrepare := prepareUpstreamBody(body, ""); errPrepare == nil {
++				if rewritten, _, errPrepare := prepareChat(body, "", &client.affinity); errPrepare == nil {
+ 					body = rewritten
+ 				}
+ 			}
+ 		}
+ 	}
+ 
+-	status, headers, respBody, errChat := workBuddyUpstream.chatCompletions(context.Background(), creds, body)
++	status, headers, respBody, errChat := client.chatCompletions(context.Background(), creds, body)
+ 	if errChat != nil {
+ 		return errorEnvelope("upstream_error", errChat.Error(), 502), nil
+ 	}
+diff --git a/upstream_normalize.go b/upstream_normalize.go
+index 165de9a..ad4fa3c 100644
+--- a/upstream_normalize.go
++++ b/upstream_normalize.go
+@@ -38,6 +38,10 @@ const defaultSystemPrompt = "You are a helpful assistant."
+ // normaliseUpstreamBody rewrites a chat request into the shape the upstream
+ // accepts. It returns the original bytes when nothing needed changing.
+ func normaliseUpstreamBody(body []byte) ([]byte, error) {
++	return normaliseChat(body, nil)
++}
++
++func normaliseChat(body []byte, affinity *chatAffinity) ([]byte, error) {
+ 	var doc map[string]json.RawMessage
+ 	if errUnmarshal := json.Unmarshal(body, &doc); errUnmarshal != nil {
+ 		// Not an object (or not JSON at all): leave it alone so the upstream
+@@ -57,6 +61,9 @@ func normaliseUpstreamBody(body []byte) ([]byte, error) {
+ 	}
+ 
+ 	changed := normaliseRoles(messages)
++	if affinity != nil {
++		affinity.resolve(doc, messages)
++	}
+ 	if repackToolResults(messages) {
+ 		changed = true
+ 	}
+diff --git a/workbuddy_client.go b/workbuddy_client.go
+index 23b8a75..4f46b2f 100644
+--- a/workbuddy_client.go
++++ b/workbuddy_client.go
+@@ -72,6 +72,7 @@ type workBuddyModel struct {
+ // workBuddyClient performs the upstream calls.
+ type workBuddyClient struct {
+ 	httpClient *http.Client
++	affinity   chatAffinity
+ }
+ 
+ func newWorkBuddyClient() *workBuddyClient {
+@@ -330,7 +331,7 @@ func (c *workBuddyClient) chatCompletions(ctx context.Context, creds *workBuddyC
+ 		return 0, nil, nil, errRequest
+ 	}
+ 	applyWorkBuddyHeaders(req.Header, creds)
+-	applyChatConversationHeaders(req.Header)
++	c.affinity.apply(req.Header, creds)
+ 
+ 	resp, errDo := c.httpClient.Do(req)
+ 	if errDo != nil {
+@@ -366,7 +367,7 @@ func (c *workBuddyClient) chatCompletionsStream(
+ 		return 0, nil, errRequest
+ 	}
+ 	applyWorkBuddyHeaders(req.Header, creds)
+-	applyChatConversationHeaders(req.Header)
++	c.affinity.apply(req.Header, creds)
+ 	req.Header.Set("Accept", "text/event-stream")
+ 
+ 	resp, errDo := c.httpClient.Do(req)
