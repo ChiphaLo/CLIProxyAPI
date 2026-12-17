@@ -19,6 +19,7 @@ import (
 	sigcompat "github.com/router-for-me/CLIProxyAPI/v8/internal/signature"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/thinking"
 	responsesclaude "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/claude/openai/responses"
+	translatorcommon "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/common"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
 	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
@@ -674,22 +675,51 @@ func (e *ClaudeExecutor) applyNativeToolSearchFallback(ctx context.Context, auth
 }
 
 // pinResponsesSystemItemPlacement decides, before translation, whether the
-// Responses translator keeps mid-session system items in place as role=system
-// turns, which keeps the prompt-cache prefix of earlier turns stable. The turn
-// needs the cloaked Claude Code wire, which sends the mid-conversation system
-// beta, and a model that accepts it. Strict cloaking drops every caller system
-// instruction and rebuild_mid_system_message folds the turns into the system
-// field, so both keep the top-level path, as does an uncloaked request, which
-// forwards the caller's betas unchanged.
+// OpenAI Responses and Chat Completions translators keep mid-session system
+// items in place as role=system turns, which keeps the prompt-cache prefix of
+// earlier turns stable. The turn needs the cloaked Claude Code wire, which
+// sends the mid-conversation system beta, and a model that accepts it. Strict
+// cloaking drops every caller system instruction and rebuild_mid_system_message
+// folds the turns into the system field, so both keep the top-level path, as
+// does an uncloaked request, which forwards the caller's betas unchanged.
 func (e *ClaudeExecutor) pinResponsesSystemItemPlacement(ctx context.Context, auth *cliproxyauth.Auth, from sdktranslator.Format, upstreamModel string, policy claudeWirePolicy, settings claudeCloakSettings) context.Context {
-	if from != sdktranslator.FormatOpenAIResponse {
+	if from != sdktranslator.FormatOpenAIResponse && from != sdktranslator.FormatOpenAI {
 		return ctx
 	}
 	inPlace := policy.Cloak &&
 		!settings.strictMode &&
 		!util.IsClaudeLegacySystemReminderModel(upstreamModel) &&
 		!rebuildMidSystemMessageEnabled(e.cfg, auth)
-	return responsesclaude.WithTopLevelSystemItems(ctx, !inPlace)
+	return translatorcommon.WithClaudeTopLevelSystemItems(ctx, !inPlace)
+}
+
+// pinResponsesInlineAdditionalTools decides, before translation, whether
+// mid-conversation Responses additional_tools items become in-place role=system
+// tool_addition blocks (inline-tools-2026-09-15) instead of mutating Claude's
+// top-level tools[]. It requires first-party Anthropic, a cloaked CLI wire that
+// emits both mid-conversation-tool-changes and inline-tools betas, and a model
+// that accepts them.
+func (e *ClaudeExecutor) pinResponsesInlineAdditionalTools(ctx context.Context, auth *cliproxyauth.Auth, from sdktranslator.Format, baseURL, upstreamModel string, policy claudeWirePolicy) context.Context {
+	if from != sdktranslator.FormatOpenAIResponse {
+		return ctx
+	}
+	// The CPA fork keeps its optimized Responses-to-Claude conversion, which
+	// declares mid-conversation additional_tools through top-level tools[].
+	// Pin the upstream inline tool_addition path off so translation stays on it.
+	_, _, _, _ = auth, baseURL, upstreamModel, policy
+	return responsesclaude.WithInlineAdditionalTools(ctx, false)
+}
+
+func (e *ClaudeExecutor) claudeBetaStripped(beta string) bool {
+	if e == nil || e.cfg == nil {
+		return false
+	}
+	for _, entry := range e.cfg.ClaudeHeaderDefaults.AnthropicBetaStrip {
+		if strings.EqualFold(strings.TrimSpace(entry), beta) {
+			return true
+		}
+	}
+	return false
 }
 
 func (e *ClaudeExecutor) modelLevelCooling() bool {

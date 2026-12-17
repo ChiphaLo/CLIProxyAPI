@@ -1237,8 +1237,19 @@ func extractCodexConfigFromGetter(get func(string) ojson.Result) ThinkingConfig 
 }
 
 func extractCodexUsageConfig(body []byte) ThinkingConfig {
+	config, _ := codexUsageConfigWithSource(body)
+	return config
+}
+
+// ExtractCodexUsageEffort distinguishes a persistent update from the request baseline.
+func ExtractCodexUsageEffort(body []byte) (effort string, updated bool) {
+	config, updated := codexUsageConfigWithSource(body)
+	return reasoningEffortFromConfig(config), updated
+}
+
+func codexUsageConfigWithSource(body []byte) (ThinkingConfig, bool) {
 	if len(body) == 0 || !ojson.ValidBytes(body) {
-		return ThinkingConfig{}
+		return ThinkingConfig{}, false
 	}
 	var input, reasoning ojson.Result
 	util.ParseGJSONBytesNoCopy(body).ForEach(func(key, value ojson.Result) bool {
@@ -1255,11 +1266,11 @@ func extractCodexUsageConfig(body []byte) ThinkingConfig {
 		return true
 	})
 	if config := extractConfigurationUpdateConfigFromInput(input); hasThinkingConfig(config) {
-		return config
+		return config, true
 	}
 	return extractCodexConfigFromGetter(func(path string) ojson.Result {
 		return reasoning.Get(strings.TrimPrefix(path, "reasoning."))
-	})
+	}), false
 }
 
 func extractCodexUsageConfigDoc(doc *ojson.Doc, docValid bool) ThinkingConfig {

@@ -137,16 +137,14 @@ func (m *ModelInfo) UnmarshalJSON(data []byte) error {
 	type modelInfoAlias ModelInfo
 	aux := struct {
 		*modelInfoAlias
-		SupportsDecisions          bool                `json:"supports_decisions"`
-		NativeCapabilities         *NativeCapabilities `json:"native_capabilities"`
-		SupportConfigurationUpdate bool                `json:"support_configuration_update"`
+		SupportsDecisions  bool                `json:"supports_decisions"`
+		NativeCapabilities *NativeCapabilities `json:"native_capabilities"`
 	}{modelInfoAlias: (*modelInfoAlias)(m)}
 	if errUnmarshal := json.Unmarshal(data, &aux); errUnmarshal != nil {
 		return errUnmarshal
 	}
 	m.SupportsDecisions = aux.SupportsDecisions
 	m.NativeCapabilities = aux.NativeCapabilities
-	m.SupportConfigurationUpdate = aux.SupportConfigurationUpdate
 	return nil
 }
 
@@ -174,6 +172,8 @@ type ThinkingSupport struct {
 	Levels []string `json:"levels,omitempty" yaml:"levels,omitempty"`
 	// StrictLevels rejects explicit unsupported levels before cross-family clamping.
 	StrictLevels bool `json:"strict_levels,omitempty" yaml:"strict-levels,omitempty"`
+	// Modes declares client work modes, not ordered reasoning effort levels.
+	Modes []string `json:"modes,omitempty" yaml:"modes,omitempty"`
 }
 
 // ModelRegistration tracks a model's availability
@@ -331,7 +331,12 @@ func LookupModelInfo(modelID string, provider ...string) *ModelInfo {
 			return cloneModelInfo(info)
 		}
 	}
-	return lookupStaticModelInfo(modelID, nil)
+	info := lookupStaticModelInfo(modelID, nil)
+	if p != "" && info != nil {
+		// Shared model metadata cannot grant another provider's Responses capability.
+		info.SupportConfigurationUpdate = false
+	}
+	return info
 }
 
 // NativeCapabilityRoute describes one registered route to a public model.
@@ -1001,9 +1006,8 @@ func cloneModelInfo(model *ModelInfo) *ModelInfo {
 	}
 	if model.Thinking != nil {
 		copyThinking := *model.Thinking
-		if len(model.Thinking.Levels) > 0 {
-			copyThinking.Levels = append([]string(nil), model.Thinking.Levels...)
-		}
+		copyThinking.Levels = slices.Clone(model.Thinking.Levels)
+		copyThinking.Modes = slices.Clone(model.Thinking.Modes)
 		copyModel.Thinking = &copyThinking
 	}
 	if model.Config != nil {

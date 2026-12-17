@@ -74,6 +74,7 @@ func (e *ClaudeExecutor) executeStreamOnce(ctx context.Context, auth *cliproxyau
 	wirePolicy, wireSettings := resolveClaudeWirePolicy(e.cfg, auth, apiKey, claudeCodeDetection.Confirmed)
 	confirmedClaudeCode := isEffectiveConfirmedClaudeCode(claudeCodeDetection, wirePolicy)
 	ctx = e.pinResponsesSystemItemPlacement(ctx, auth, from, upstreamModel, wirePolicy, wireSettings)
+	ctx = e.pinResponsesInlineAdditionalTools(ctx, auth, from, baseURL, upstreamModel, wirePolicy)
 	claudeSessionID := ""
 	datePinSessionID := ""
 	if fp.ProfileClaudeCodeCLI {
@@ -226,6 +227,7 @@ func (e *ClaudeExecutor) executeStreamOnce(ctx context.Context, auth *cliproxyau
 	if !explicitCacheMode {
 		normalizeCacheControlTTLDoc(doc, cachePaths)
 	}
+	normalizeCacheControlScopeDoc(doc)
 
 	// Extract betas from body and convert to header
 	var extraBetas []string
@@ -350,7 +352,7 @@ func (e *ClaudeExecutor) executeStreamOnce(ctx context.Context, auth *cliproxyau
 
 	httpClient := helps.NewUtlsHTTPClient(ctx, e.cfg, auth, 0)
 	httpClient = reporter.TrackHTTPClient(httpClient)
-	httpResp, err := doClaudeUpstreamRequest(httpClient, httpReq)
+	httpResp, err := doClaudeUpstreamRequest(httpClient, httpReq, bodyForUpstream, e.cfg)
 	if err != nil {
 		helps.RecordAPIResponseError(ctx, e.cfg, err)
 		return nil, wrapClaudeFastRequestError(fastRequest, 0, err)

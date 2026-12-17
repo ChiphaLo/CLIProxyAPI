@@ -221,6 +221,7 @@ func convertOpenAIResponsesRequestToClaude(ctx context.Context, modelName string
 	// Resolve allowed_tools before input processing so historical
 	// tool_search_output tool_reference blocks and final tools[] use the exact
 	// same allowed tool set.
+	declWinners := winners
 	allowedToolsActive, allowedToolsMode, allowedToolsModeValid, allowedWinners := resolveResponsesAllowedToolsFilter(root, winners, toolSearch)
 	if allowedToolsActive {
 		winners = allowedWinners
@@ -618,6 +619,11 @@ func convertOpenAIResponsesRequestToClaude(ctx context.Context, modelName string
 			if namespaceName := strings.TrimSpace(item.Get("namespace").String()); namespaceName != "" {
 				// Rebuild the qualified name emitted by the previous Responses turn.
 				name = qualifyResponsesNamespaceToolName(namespaceName, name)
+			} else if d, ok := uniqueNamespaceChildWinner(declWinners, name); ok {
+				// Repair historical tool calls missing namespace (e.g. bare "exec"
+				// when "functions__exec" is the sole declared namespace child) so
+				// Claude sees the declared qualified name.
+				name = d.name
 			}
 			isCustomToolCall := typ == "custom_tool_call"
 
@@ -833,7 +839,7 @@ func convertOpenAIResponsesRequestToClaude(ctx context.Context, modelName string
 		if anchorIndex < 0 {
 			anchorIndex = len(toolItems)
 		}
-		if anchor, ok := responsesDeferredAnchorTool(toolItems); ok {
+		if anchor, ok := responsesDeferredAnchorTool(toolItems, nil); ok {
 			toolItems = append(toolItems[:anchorIndex], append([][]byte{anchor}, toolItems[anchorIndex:]...)...)
 		}
 	}
@@ -985,8 +991,6 @@ func isResponsesSystemLevelRole(role string) bool {
 	}
 }
 
-type topLevelSystemItemsContextKey struct{}
-
 // WithTopLevelSystemItems pins, for one request, whether every system-level
 // input item becomes a top-level system block. The executor sets it before
 // translation for upstreams where an in-place role=system turn cannot be used:
@@ -994,21 +998,25 @@ type topLevelSystemItemsContextKey struct{}
 // instruction) and requests whose mid-conversation system turns are rebuilt
 // into the system field.
 func WithTopLevelSystemItems(ctx context.Context, topLevel bool) context.Context {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	return context.WithValue(ctx, topLevelSystemItemsContextKey{}, topLevel)
+	return common.WithClaudeTopLevelSystemItems(ctx, topLevel)
 }
 
 // topLevelSystemItemsFor returns the value pinned in ctx or, when ctx carries
 // none, whether modelName rejects mid-conversation role=system turns.
 func topLevelSystemItemsFor(ctx context.Context, modelName string) bool {
-	if ctx != nil {
-		if topLevel, ok := ctx.Value(topLevelSystemItemsContextKey{}).(bool); ok {
-			return topLevel
-		}
+	return common.ClaudeTopLevelSystemItemsFor(ctx, modelName)
+}
+
+type inlineAdditionalToolsContextKey struct{}
+
+// WithInlineAdditionalTools records the executor's inline additional_tools
+// decision. The CPA fork keeps its optimized top-level tools[] conversion, so
+// the translator only accepts a disabled pin (see ClaudeExecutor).
+func WithInlineAdditionalTools(ctx context.Context, enabled bool) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
 	}
-	return util.IsClaudeLegacySystemReminderModel(modelName)
+	return context.WithValue(ctx, inlineAdditionalToolsContextKey{}, enabled)
 }
 
 // responsesSystemItemToClaudeBlocks converts one system-level input item into
@@ -2506,12 +2514,11 @@ func convertResponsesCustomToolToClaude(tool ojson.Result, overrideName string) 
 
 	tDoc := ojson.NewDoc([]byte(`{"name":"","description":"","input_schema":{"type":"object","properties":{"input":{"type":"string"}},"required":["input"]}}`))
 	_ = tDoc.Set("name", name)
-	if description := responsesToolDescription(tool); description != "" {
-		_ = tDoc.Set("description", description)
-	}
 	if applypatch.IsCustomTool(tool) {
 		_ = tDoc.Set("description", applypatch.Description(tool))
 		_ = tDoc.SetRawBytes("input_schema", applypatch.Parameters())
+	} else if description := util.ResponsesCustomToolDescription(tool); description != "" {
+		_ = tDoc.Set("description", description)
 	}
 	tJSON := common.AttachCacheControl(tDoc.Bytes(), tool)
 	return tJSON, true
@@ -2569,6 +2576,33 @@ func responsesToolParameters(tool ojson.Result) ojson.Result {
 	return ojson.Result{}
 }
 
+// uniqueNamespaceChildWinner resolves an unqualified tool name (e.g. "exec")
+// to its sole winning namespace descriptor (e.g. "functions__exec") when no
+// winning tool already owns name directly and exactly one winning namespace
+// child has childName == name.
+func uniqueNamespaceChildWinner(winners map[string]responsesToolDescriptor, name string) (responsesToolDescriptor, bool) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return responsesToolDescriptor{}, false
+	}
+	if _, exists := winners[name]; exists {
+		return responsesToolDescriptor{}, false
+	}
+	var match responsesToolDescriptor
+	found := false
+	for _, d := range winners {
+		if d.direct || d.childName != name {
+			continue
+		}
+		if found {
+			return responsesToolDescriptor{}, false
+		}
+		match = d
+		found = true
+	}
+	return match, found
+}
+
 func qualifyResponsesNamespaceToolName(namespaceName, childName string) string {
 	childName = strings.TrimSpace(childName)
 	if childName == "" || namespaceName == "" || strings.HasPrefix(childName, "mcp__") {
@@ -2595,6 +2629,9 @@ func splitResponsesQualifiedFunctionCallFromRequest(requestRawJSON []byte, quali
 	identity := toolNames.identity(qualifiedName)
 
 	descriptor, ok := winners[identity]
+	if !ok {
+		descriptor, ok = uniqueNamespaceChildWinner(winners, identity)
+	}
 	if !ok {
 		return identity, ""
 	}
