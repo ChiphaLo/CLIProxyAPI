@@ -23,13 +23,13 @@ func TestRaiseClaudeCodeVersionFloorIsMonotonicAndBounded(t *testing.T) {
 	if RaiseClaudeCodeVersionFloor("2.1.200") || RaiseClaudeCodeVersionFloor("3.0.0") || RaiseClaudeCodeVersionFloor("bad") {
 		t.Fatal("older, cross-major or invalid version accepted")
 	}
-	if !RaiseClaudeCodeVersionFloor("2.1.346") || DefaultClaudeVersion(nil) != "2.1.346" {
+	if !RaiseClaudeCodeVersionFloor("2.1.366") || DefaultClaudeVersion(nil) != "2.1.366" {
 		t.Fatal("required version not applied")
 	}
-	if got := defaultClaudeDeviceProfile(nil).UserAgent; got != "claude-cli/2.1.346 (external, cli)" {
+	if got := defaultClaudeDeviceProfile(nil).UserAgent; got != "claude-cli/2.1.366 (external, cli)" {
 		t.Fatalf("user agent %q", got)
 	}
-	if !RaiseClaudeCodeVersionFloor("2.1.340") || DefaultClaudeVersion(nil) != "2.1.346" {
+	if !RaiseClaudeCodeVersionFloor("2.1.360") || DefaultClaudeVersion(nil) != "2.1.366" {
 		t.Fatal("floor moved backwards or concurrent raise not reported")
 	}
 	profile := defaultClaudeDeviceProfile(nil)

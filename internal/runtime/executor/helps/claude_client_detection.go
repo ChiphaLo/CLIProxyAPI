@@ -330,7 +330,7 @@ func measuredClaudeCodeHaiku55HelperSessionMatches(headers http.Header, payload 
 	}
 	for key := range identityMap {
 		switch key {
-		case "device_id", "account_uuid", "session_id", "parent_session_id":
+		case "device_id", "account_uuid", "session_id", "parent_session_id", "cc_entrypoint":
 		default:
 			return false
 		}
@@ -523,7 +523,9 @@ func measuredClaudeCodeHelperSessionMatches(headers http.Header, payload []byte)
 	// cloak the helper requests those sessions issue.
 	identityRaw := []byte(userID.String())
 	if !claudeJSONObjectHasKeys(identityRaw, []string{"device_id", "account_uuid", "session_id"}) &&
-		!claudeJSONObjectHasKeys(identityRaw, []string{"device_id", "account_uuid", "session_id", "parent_session_id"}) {
+		!claudeJSONObjectHasKeys(identityRaw, []string{"device_id", "account_uuid", "session_id", "parent_session_id"}) &&
+		!claudeJSONObjectHasKeys(identityRaw, []string{"device_id", "account_uuid", "session_id", "cc_entrypoint"}) &&
+		!claudeJSONObjectHasKeys(identityRaw, []string{"device_id", "account_uuid", "session_id", "parent_session_id", "cc_entrypoint"}) {
 		return false
 	}
 	return headerValue(headers, ClaudeCodeSessionHeader) == ojson.GetBytesNoCopy(identityRaw, "session_id").String()

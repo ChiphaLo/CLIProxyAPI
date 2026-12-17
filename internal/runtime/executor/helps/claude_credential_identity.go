@@ -1086,6 +1086,7 @@ func skipClaudeJSONValue(raw []byte, position int) int {
 
 func rebuildClaudeMetadataUserID(existing, deviceID, accountUUID, sessionID string) ([]byte, error) {
 	extras := make([]claudeJSONMember, 0)
+	hasEntrypoint := false
 	rawExisting := []byte(strings.TrimSpace(existing))
 	if json.Valid(rawExisting) && len(rawExisting) >= 2 && rawExisting[0] == '{' {
 		decoder := json.NewDecoder(bytes.NewReader(rawExisting))
@@ -1111,6 +1112,9 @@ func rebuildClaudeMetadataUserID(existing, deviceID, accountUUID, sessionID stri
 			switch key {
 			case "device_id", "account_uuid", "session_id":
 			default:
+				if key == "cc_entrypoint" {
+					hasEntrypoint = true
+				}
 				extras = append(extras, claudeJSONMember{key: key, value: value})
 			}
 		}
@@ -1128,6 +1132,11 @@ func rebuildClaudeMetadataUserID(existing, deviceID, accountUUID, sessionID stri
 		writeClaudeJSONQuoted(&output, extra.key)
 		output.WriteByte(':')
 		output.Write(extra.value)
+	}
+	// Claude Code 2.1.351 (measured 2026-12-17) ends metadata.user_id with the
+	// request entrypoint; the cloaked identity always presents the CLI.
+	if !hasEntrypoint {
+		output.WriteString(`,"cc_entrypoint":"cli"`)
 	}
 	output.WriteByte('}')
 	return output.Bytes(), nil

@@ -29,7 +29,8 @@ func TestAntigravityReportedAliasSurvivesFencedCatalogRefresh(t *testing.T) {
 	svc := &Service{cfg: cfg}
 	hints := antigravityModelCapabilityHints{ModelIDs: map[string]struct{}{modelidentity.AntigravityFlashRoute: {}}}
 	models := svc.antigravityModelsForHintsWithConfig(auth, hints, cfg)
-	if len(models) != 2 {
+	// Upstream may add the bare Gemini family route beside these two.
+	if len(models) < 2 {
 		t.Fatalf("alias/legacy route missing: %+v", models)
 	}
 	var original, alias *ModelInfo

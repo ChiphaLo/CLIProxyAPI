@@ -21,7 +21,7 @@ import (
 
 const (
 	// DefaultClaudeCodeVersion pins the measured Claude Code software profile.
-	DefaultClaudeCodeVersion               = "2.1.325"
+	DefaultClaudeCodeVersion               = "2.1.351"
 	defaultClaudeFingerprintUserAgent      = "claude-cli/" + DefaultClaudeCodeVersion + " (external, cli)"
 	defaultClaudeFingerprintPackageVersion = "0.128.0"
 	defaultClaudeFingerprintRuntimeVersion = "v26.12.1"

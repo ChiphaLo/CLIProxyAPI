@@ -11,7 +11,6 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 	coreexec "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
 	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
@@ -34,7 +33,7 @@ func TestClaude325MeasuredAdaptiveCapabilities(t *testing.T) {
 			if !isClaudePreservedThinkingModel(model) || !claudeModelHasPerTurnEffort(model) || !claudeModelUsesProgressDisplay(model) {
 				t.Fatal("missing measured adaptive capability")
 			}
-			if got := computeFingerprint("Reply OK.", helps.DefaultClaudeCodeVersion); got != "735" {
+			if got := computeFingerprint("Reply OK.", "2.1.325"); got != "735" {
 				t.Fatalf("billing fingerprint = %s, measured 735", got)
 			}
 		})

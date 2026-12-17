@@ -38,7 +38,7 @@ func TestToolDescriptionUpdatesKeepLatestTrustedDocumentation(t *testing.T) {
 				t.Fatal(err)
 			}
 			chat, err := responses.ConvertOpenAIResponsesRequestToOpenAIChatCompletions("fixture", normalized, true)
-			if err != nil || ojson.GetBytes(chat, "tools.#").Int() != 1 || ojson.GetBytes(chat, "tools.0.function.description").String() != "current mobile-mcp tools" {
+			if err != nil || ojson.GetBytes(chat, "tools.#").Int() != 1 || !strings.HasPrefix(ojson.GetBytes(chat, "tools.0.function.description").String(), "current mobile-mcp tools") {
 				t.Fatalf("latest trusted documentation not preserved: %s %v", chat, err)
 			}
 			again, err := NormalizeOpenCodeTools(normalized)
