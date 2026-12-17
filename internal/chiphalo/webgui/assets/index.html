@@ -1784,6 +1784,7 @@ function openProviderEditor(id){
       <div class="field"><label class="form-label">Base URL</label><input class="form-input mono" data-field="baseUrl" value="${esc(p.baseUrl)}" placeholder="${p.type==="anthropic"||p.upstreamProtocol==="messages"?"https://gateway.example（网关根地址）":"https://example.com/v1"}"></div>
       <div class="field"><label class="form-label">代理</label><input class="form-input mono" data-field="proxyUrl" value="${esc(p.proxyUrl)}" placeholder="direct 或 socks5h://172.17.0.1:10808"></div>
       <div class="field"><label class="form-label">上游协议</label><select class="form-input" data-field="upstreamProtocol"><option value="chat" ${p.upstreamProtocol!=="responses"&&p.upstreamProtocol!=="messages"&&p.type!=="anthropic"?"selected":""}>Chat Completions</option><option value="responses" ${p.upstreamProtocol==="responses"?"selected":""}>Responses</option><option value="messages" ${p.upstreamProtocol==="messages"||p.type==="anthropic"?"selected":""}>Anthropic Messages · Claude</option></select></div>
+      <div class="field"><label class="form-label">客户端标识</label><select class="form-input" data-role="client-identity"></select></div>
       <div class="field wide"><label class="form-label">上游 API Key</label><input class="form-input mono" data-field="apiKey" type="password" placeholder="${creating?"输入上游 API Key":(p.hasApiKey?"已保存 · 留空保持不变":"尚未保存 API Key")}" autocomplete="new-password"></div>
     </div>
     ${!creating&&p.id===CLAUDE_NATIVE_PROVIDER?`<div><button type="button" class="btn btn-secondary btn-sm" data-claude-reauth>重新授权</button></div>
@@ -1822,6 +1823,17 @@ function openProviderEditor(id){
       }
     };
   });
+  const identity=editor.querySelector('[data-role="client-identity"]');
+  const renderClientIdentity=()=>{
+    const protocol=editor.querySelector('[data-field="upstreamProtocol"]').value;
+    const label=protocol==="responses"?"Codex":protocol==="messages"?"Claude Code":"";
+    identity.innerHTML=`<option value="">透传</option>${label?`<option value="on">${label}</option>`:""}`;
+    identity.disabled=!label;
+    identity.value=label&&p.clientIdentity?"on":"";
+  };
+  identity.onchange=()=>{ p.clientIdentity=identity.value==="on"; };
+  editor.querySelector('[data-field="upstreamProtocol"]').addEventListener("change",renderClientIdentity);
+  renderClientIdentity();
   const enabled=editor.querySelector('[data-role="enabled"]');
   enabled.onclick=()=>{ enabled.classList.toggle("on"); p.enabled=enabled.classList.contains("on"); };
   editor.querySelector('[data-role="add-model"]').onclick=()=>{
@@ -1956,6 +1968,7 @@ async function saveProviderCard(card,p,creating=false){
     upstreamProtocol:card.querySelector('[data-field="upstreamProtocol"]').value,
     type:card.querySelector('[data-field="upstreamProtocol"]').value==="messages"?"anthropic":"openai-compatible",
     enabled:card.querySelector('[data-role="enabled"]').classList.contains("on"),
+    clientIdentity:card.querySelector('[data-role="client-identity"]').value==="on",
     models:p.models||[]};
   const apiKey=card.querySelector('[data-field="apiKey"]').value.trim();
   if(apiKey) payload.apiKey=apiKey;

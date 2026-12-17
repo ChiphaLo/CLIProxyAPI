@@ -13,6 +13,7 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/chiphalo/opencode"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/thinking"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
@@ -125,6 +126,9 @@ func (e *OpenAICompatExecutor) requestNativeResponses(ctx context.Context, auth 
 	}
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("Authorization", "Bearer "+key)
+	if openAICompatClientIdentity(auth) == config.OpenAICompatClientIdentityCodex {
+		applyCodexClientIdentity(r.Header, opts.Headers, e.cfg, p.body, key, opts.Metadata)
+	}
 	// Let stream control response framing. Some compatible providers route mixed
 	// Accept headers incorrectly; do not invent a client identity or MIME profile.
 	util.ApplyCustomHeadersFromAttrs(r, auth.Attributes, opts.Headers)

@@ -387,6 +387,9 @@ func (s *ConfigSynthesizer) synthesizeOpenAICompat(ctx *SynthesisContext) []Conf
 			}
 			metadata := map[string]any{}
 			attrs["upstream_protocol"] = compat.UpstreamProtocol
+			if identity, _ := config.NormalizeOpenAICompatClientIdentity(compat.ClientIdentity); identity != "" {
+				attrs["client_identity"] = identity
+			}
 			if disableCooling != nil {
 				metadata["disable_cooling"] = *disableCooling
 			}
@@ -446,6 +449,9 @@ func (s *ConfigSynthesizer) synthesizeOpenAICompat(ctx *SynthesisContext) []Conf
 			}
 			metadata := map[string]any{}
 			attrs["upstream_protocol"] = compat.UpstreamProtocol
+			if identity, _ := config.NormalizeOpenAICompatClientIdentity(compat.ClientIdentity); identity != "" {
+				attrs["client_identity"] = identity
+			}
 			if disableCooling != nil {
 				metadata["disable_cooling"] = *disableCooling
 			}

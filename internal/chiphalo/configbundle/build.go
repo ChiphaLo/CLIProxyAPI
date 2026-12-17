@@ -47,6 +47,9 @@ type provider struct {
 	Proxy    string  `json:"proxyUrl"`
 	Enabled  *bool   `json:"enabled"`
 	Models   []model `json:"models"`
+	// ClientIdentity sends the official client matching Protocol: Codex on
+	// Responses, Claude Code on Messages. Nil preserves the published value.
+	ClientIdentity *bool `json:"clientIdentity,omitempty"`
 }
 type model struct {
 	Client   string   `json:"clientName"`
@@ -168,6 +171,20 @@ func parseYAML(raw []byte) (*yaml.Node, error) {
 	}
 	return doc.Content[0], nil
 }
+
+// deleteKey removes key from a mapping node.
+func deleteKey(n *yaml.Node, key string) {
+	if n == nil || n.Kind != yaml.MappingNode {
+		return
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		if n.Content[i].Value == key {
+			n.Content = append(n.Content[:i], n.Content[i+2:]...)
+			return
+		}
+	}
+}
+
 func get(n *yaml.Node, key string) *yaml.Node {
 	if n == nil || n.Kind != yaml.MappingNode {
 		return nil
@@ -552,6 +569,12 @@ func Build(ctx context.Context, in Input) (*Output, error) {
 		put(entry, "prefix", node(p.Prefix))
 		put(entry, "base-url", node(p.Base))
 		put(entry, "upstream-protocol", node(p.Protocol))
+		if p.ClientIdentity != nil || p.Protocol != "responses" {
+			deleteKey(entry, "client-identity")
+			if p.ClientIdentity != nil && *p.ClientIdentity && p.Protocol == "responses" {
+				put(entry, "client-identity", node(config.OpenAICompatClientIdentityCodex))
+			}
+		}
 		// OpenCode Go requires a conversation identity on every request, not
 		// just Muse's native Responses path. The executor expands this value
 		// from the ingress session or stable request-root fallback.
@@ -664,7 +687,7 @@ func Build(ctx context.Context, in Input) (*Output, error) {
 		}
 		put(entry, "models", &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Content: modelNodes})
 		if p.Kind == "anthropic" {
-			native, err := buildClaudeEntry(entry, claudePrevious[p.ID], credentialField, claudeParent != root)
+			native, err := buildClaudeEntry(entry, claudePrevious[p.ID], credentialField, claudeParent != root, p.ClientIdentity)
 			if err != nil {
 				return nil, err
 			}

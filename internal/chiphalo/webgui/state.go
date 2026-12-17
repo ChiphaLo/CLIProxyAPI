@@ -229,6 +229,11 @@ func (s *Server) normalizeProvider(ctx context.Context, p map[string]any, old ma
 	if p["enabled"] == nil {
 		p["enabled"] = true
 	}
+	if value, exists := p["clientIdentity"]; exists && value != nil {
+		if _, ok := value.(bool); !ok {
+			return errors.New("clientIdentity must be boolean")
+		}
+	}
 	if _, ok := p["enabled"].(bool); !ok {
 		return errors.New("enabled must be boolean")
 	}
@@ -389,7 +394,7 @@ func (s *Server) providers(w http.ResponseWriter, r *http.Request, path string, 
 	}
 	if r.Method == "PUT" {
 		p := clone(original)
-		for _, key := range []string{"name", "prefix", "baseUrl", "proxyUrl", "enabled", "models", "upstreamProtocol", "type"} {
+		for _, key := range []string{"name", "prefix", "baseUrl", "proxyUrl", "enabled", "models", "upstreamProtocol", "type", "clientIdentity"} {
 			if value, ok := body[key]; ok {
 				p[key] = value
 			}

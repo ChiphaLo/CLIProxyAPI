@@ -1431,6 +1431,10 @@ type OpenAICompatibility struct {
 	// UpstreamProtocol selects a verified wire format without inference from model names.
 	// Empty or chat uses Chat Completions; responses preserves native Responses events.
 	UpstreamProtocol string `yaml:"upstream-protocol,omitempty" json:"upstream-protocol,omitempty"`
+	// ClientIdentity sends the official client identity matching UpstreamProtocol.
+	// "codex" applies the Codex executor's client identity on Responses; empty
+	// forwards the caller identity unchanged.
+	ClientIdentity string `yaml:"client-identity,omitempty" json:"client-identity,omitempty"`
 	// Name is the identifier for this OpenAI compatibility configuration.
 	Name string `yaml:"name" json:"name"`
 

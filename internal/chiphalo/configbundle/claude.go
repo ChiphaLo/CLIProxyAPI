@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
 	"gopkg.in/yaml.v3"
 )
 
@@ -84,13 +85,13 @@ func claudeProjection(entry *yaml.Node, id, credentialField string) (*yaml.Node,
 	return n, nil
 }
 
-func buildClaudeEntry(compiled, previous *yaml.Node, credentialField string, modern bool) (*yaml.Node, error) {
+func buildClaudeEntry(compiled, previous *yaml.Node, credentialField string, modern bool, clientIdentity *bool) (*yaml.Node, error) {
 	keys, err := seq(get(compiled, credentialField))
 	if err != nil || len(keys) != 1 {
 		return nil, invalid()
 	}
-	// Preserve the published Claude extensions in place. In particular, a GUI
-	// edit does not enable, disable, expose or regenerate fingerprint profiles.
+	// Preserve the published Claude extensions in place. Only an explicit client
+	// identity choice changes the Claude Code fingerprint profile.
 	out := clone(previous)
 	for _, field := range []string{"name", "prefix", "base-url", "models", "headers", "disable-cooling", "request-retry", "request-scoped-errors", "priority"} {
 		if v := get(compiled, field); v != nil {
@@ -111,13 +112,27 @@ func buildClaudeEntry(compiled, previous *yaml.Node, credentialField string, mod
 		for _, field := range []string{"api-key", "proxy-url"} {
 			put(key, field, clone(get(keys[0], field)))
 		}
+		setClaudeClientIdentity(key, clientIdentity)
 		put(out, "keys", &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Content: []*yaml.Node{key}})
 	} else {
 		for _, field := range []string{"api-key", "proxy-url"} {
 			put(out, field, clone(get(keys[0], field)))
 		}
+		setClaudeClientIdentity(out, clientIdentity)
 	}
 	return out, nil
+}
+
+// setClaudeClientIdentity maps the GUI client identity to the Claude Code CLI
+// fingerprint profile, the identity the Claude executor sends for OAuth.
+func setClaudeClientIdentity(entry *yaml.Node, clientIdentity *bool) {
+	if clientIdentity == nil {
+		return
+	}
+	deleteKey(entry, "fingerprint-profile")
+	if *clientIdentity {
+		put(entry, "fingerprint-profile", node(config.ClaudeFingerprintProfileClaudeCodeCLI))
+	}
 }
 
 func validateFamilyMigration(entry *yaml.Node) error {

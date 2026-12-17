@@ -75,6 +75,9 @@ func describeOpenAICompatibilityUpdate(oldEntry, newEntry config.OpenAICompatibi
 	if oldEntry.UpstreamProtocol != newEntry.UpstreamProtocol {
 		return "upstream protocol changed"
 	}
+	if oldEntry.ClientIdentity != newEntry.ClientIdentity {
+		return "client identity changed"
+	}
 	oldKeyCount := countAPIKeys(oldEntry)
 	newKeyCount := countAPIKeys(newEntry)
 	oldModelCount := countOpenAIModels(oldEntry.Models)

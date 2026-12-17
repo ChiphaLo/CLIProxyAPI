@@ -583,17 +583,7 @@ func applyCodexHeadersWithSIWC(r *http.Request, auth *cliproxyauth.Auth, useSIWC
 		return
 	}
 
-	misc.EnsureHeader(r.Header, ginHeaders, "X-Codex-Beta-Features", "")
-	misc.EnsureHeader(r.Header, ginHeaders, "Version", "")
-	misc.EnsureHeader(r.Header, ginHeaders, "X-Codex-Turn-Metadata", "")
-	misc.EnsureHeader(r.Header, ginHeaders, "X-Codex-Turn-State", "")
-	misc.EnsureHeader(r.Header, ginHeaders, "X-Client-Request-Id", "")
-	misc.EnsureHeader(r.Header, ginHeaders, "X-Codex-Window-Id", "")
-	misc.EnsureHeader(r.Header, ginHeaders, "Thread-Id", "")
-	misc.EnsureHeader(r.Header, ginHeaders, "Session-Id", "")
-	ensureMultiValueHeader(r.Header, ginHeaders, "X-Codex-Exclude")
-	ensureMultiValueHeader(r.Header, ginHeaders, "X-Codex-Exclude-Stream-Fields")
-	misc.EnsureHeader(r.Header, ginHeaders, "X-Openai-Internal-Codex-Responses-Lite", "")
+	ensureCodexClientRequestHeaders(r.Header, ginHeaders)
 
 	cfgUserAgent, _ := codexHeaderDefaults(cfg, auth)
 	ensureHeaderWithConfigPrecedence(r.Header, ginHeaders, "User-Agent", cfgUserAgent, codexUserAgent)
@@ -624,6 +614,23 @@ func applyCodexHeadersWithSIWC(r *http.Request, auth *cliproxyauth.Auth, useSIWC
 	}
 	util.ApplyCustomHeadersFromAttrs(r, attrs, ginHeaders)
 	applyCodexCloakingHeaders(r.Header, cfg, auth)
+}
+
+// ensureCodexClientRequestHeaders forwards the per-request headers a native
+// Codex client attaches. The Codex executor and the Codex client identity for
+// Responses providers share this list so both send the same request shape.
+func ensureCodexClientRequestHeaders(target, client http.Header) {
+	misc.EnsureHeader(target, client, "X-Codex-Beta-Features", "")
+	misc.EnsureHeader(target, client, "Version", "")
+	misc.EnsureHeader(target, client, "X-Codex-Turn-Metadata", "")
+	misc.EnsureHeader(target, client, "X-Codex-Turn-State", "")
+	misc.EnsureHeader(target, client, "X-Client-Request-Id", "")
+	misc.EnsureHeader(target, client, "X-Codex-Window-Id", "")
+	misc.EnsureHeader(target, client, "Thread-Id", "")
+	misc.EnsureHeader(target, client, "Session-Id", "")
+	ensureMultiValueHeader(target, client, "X-Codex-Exclude")
+	ensureMultiValueHeader(target, client, "X-Codex-Exclude-Stream-Fields")
+	misc.EnsureHeader(target, client, "X-Openai-Internal-Codex-Responses-Lite", "")
 }
 
 const codexRoutingHintHeader = "X-Codex-Routing-Hint"

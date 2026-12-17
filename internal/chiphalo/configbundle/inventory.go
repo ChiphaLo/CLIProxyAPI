@@ -47,7 +47,8 @@ func Inventory(raw, contextRaw, exposedRaw []byte) (map[string]any, error) {
 		if len(source.APIKeyEntries) > 0 {
 			proxy = source.APIKeyEntries[0].ProxyURL
 		}
-		p := provider{Kind: "openai-compatible", Protocol: source.UpstreamProtocol, ID: id, Name: id, Prefix: source.Prefix, Base: source.BaseURL, Proxy: proxy, Enabled: new(!source.Disabled), Models: []model{}}
+		identity, _ := config.NormalizeOpenAICompatClientIdentity(source.ClientIdentity)
+		p := provider{Kind: "openai-compatible", Protocol: source.UpstreamProtocol, ID: id, Name: id, Prefix: source.Prefix, Base: source.BaseURL, Proxy: proxy, Enabled: new(!source.Disabled), Models: []model{}, ClientIdentity: new(identity != "" && source.UpstreamProtocol == "responses")}
 		for _, m := range source.Models {
 			client := m.Alias
 			if client == "" {
@@ -106,7 +107,8 @@ func Inventory(raw, contextRaw, exposedRaw []byte) (map[string]any, error) {
 		if _, exists := byID[id]; exists {
 			return nil, invalid()
 		}
-		p := provider{Kind: "anthropic", Protocol: "messages", ID: id, Name: id, Prefix: source.Prefix, Base: source.BaseURL, Proxy: source.ProxyURL, Enabled: new(true), Models: []model{}}
+		profile, _ := config.NormalizeClaudeFingerprintProfile(source.FingerprintProfile)
+		p := provider{Kind: "anthropic", Protocol: "messages", ID: id, Name: id, Prefix: source.Prefix, Base: source.BaseURL, Proxy: source.ProxyURL, Enabled: new(true), Models: []model{}, ClientIdentity: new(profile == config.ClaudeFingerprintProfileClaudeCodeCLI)}
 		for _, m := range source.Models {
 			client := m.Alias
 			if client == "" {
