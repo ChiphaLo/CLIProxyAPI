@@ -1000,6 +1000,7 @@ function providerCard(p){
   const models=p.models||[];
   let host=p.baseUrl||"未配置";
   try{ host=new URL(p.baseUrl).host||host; }catch(e){}
+  if(p.id===CLAUDE_NATIVE_PROVIDER) host="Claude · Anthropic OAuth";
   const protocol={messages:"Messages",responses:"Responses"}[p.type==="anthropic"?"messages":p.upstreamProtocol]||"Chat Completions";
   const search=[p.name,p.prefix,host,...models.flatMap(m=>[m.clientName,m.upstreamName])].join(" ").toLowerCase();
   return `<div class="datagrid-row subs-cols${p.enabled?"":" off"}" data-provider="${esc(p.id)}" data-search="${esc(search)}">
@@ -1072,19 +1073,21 @@ function openProviderEditor(id){
   if(!creating&&!source) return;
   const p=creating?{name:"",prefix:"",baseUrl:"",proxyUrl:"socks5h://172.17.0.1:10808",enabled:true,models:[]}:JSON.parse(JSON.stringify(source));
   const messages=p.type==="anthropic"||p.upstreamProtocol==="messages", responses=!messages&&p.upstreamProtocol==="responses";
+  // The Claude login is OAuth: its loopback endpoint and internal key are not user settings.
+  const oauth=!creating&&p.id===CLAUDE_NATIVE_PROVIDER;
   const s=openSheet(`<div class="provider-editor" data-provider="${esc(p.id)}">
     <div class="sheet-head"><h3>${creating?"添加订阅":esc(p.name)}</h3><button type="button" class="switch ${p.enabled?"on":""}" data-role="enabled" title="启用订阅"></button>${SHEET_CLOSE}</div>
-    ${paneTabs([["base","连接"],["models","模型"],...(creating?[]:[["prices","价格"]])])}
+    ${paneTabs([["base",oauth?"账号":"连接"],["models","模型"],...(creating?[]:[["prices","价格"]])])}
     <div class="sheet-body">
       <div data-pane-body="base">
         <div class="form-grid">
           <div class="field"><label class="form-label">名称</label><input class="form-input" data-field="name" value="${esc(p.name)}" ${creating?"autofocus":""}></div>
-          <div class="field"><label class="form-label">下游前缀</label><input class="form-input mono" data-field="prefix" value="${esc(p.prefix)}" placeholder="例如 go"></div>
+          ${oauth?`<div class="field"><label class="form-label">账号来源</label><input class="form-input" value="${esc(p.prefix)}" readonly></div>`:`<div class="field"><label class="form-label">下游前缀</label><input class="form-input mono" data-field="prefix" value="${esc(p.prefix)}" placeholder="例如 go"></div>
           <div class="field"><label class="form-label">上游协议</label><select class="form-input" data-field="upstreamProtocol"><option value="chat">Chat Completions</option><option value="responses" ${responses?"selected":""}>Responses</option><option value="messages" ${messages?"selected":""}>Anthropic Messages · Claude</option></select></div>
           <div class="field"><label class="form-label">客户端标识</label><select class="form-input" data-role="client-identity"></select></div>
           <div class="field wide"><label class="form-label">Base URL</label><input class="form-input mono" data-field="baseUrl" value="${esc(p.baseUrl)}" placeholder="${messages?"https://gateway.example（网关根地址）":"https://example.com/v1"}"></div>
           <div class="field wide"><label class="form-label">上游 API Key</label><input class="form-input mono" data-field="apiKey" type="password" placeholder="${creating?"":(p.hasApiKey?"已保存 · 留空保持不变":"尚未保存 API Key")}" autocomplete="new-password"></div>
-          <div class="field wide"><label class="form-label">代理</label><input class="form-input mono" data-field="proxyUrl" value="${esc(p.proxyUrl)}" placeholder="direct 或 socks5h://172.17.0.1:10808"></div>
+          <div class="field wide"><label class="form-label">代理</label><input class="form-input mono" data-field="proxyUrl" value="${esc(p.proxyUrl)}" placeholder="direct 或 socks5h://172.17.0.1:10808"></div>`}
         </div>
         ${!creating&&p.id===CLAUDE_NATIVE_PROVIDER?`<div class="reauth" data-nodirty><button type="button" class="btn btn-secondary btn-sm" data-claude-reauth>重新授权</button>
         <form data-claude-reauth-form hidden method="post" autocomplete="off">
@@ -1106,7 +1109,7 @@ function openProviderEditor(id){
         <div data-role="provider-prices"><div class="empty">加载中…</div></div>
       </div>`}
     </div>
-    <div class="foot">${creating?"":'<button type="button" class="btn btn-quiet start" data-role="delete-provider">删除订阅</button>'}<button type="button" class="btn btn-secondary" data-sheet-close>取消</button><button type="button" class="btn btn-primary" data-role="save">${creating?"添加":"保存"}</button></div>
+    <div class="foot">${creating||oauth?"":'<button type="button" class="btn btn-quiet start" data-role="delete-provider">删除订阅</button>'}<button type="button" class="btn btn-secondary" data-sheet-close>取消</button><button type="button" class="btn btn-primary" data-role="save">${creating?"添加":"保存"}</button></div>
   </div>`,{wide:true});
   const editor=s.querySelector(".provider-editor");
   if(editor.querySelector('[data-claude-reauth]')) bindClaudeReauthorization(editor);
@@ -1130,16 +1133,18 @@ function openProviderEditor(id){
     };
   });
   const identity=editor.querySelector('[data-role="client-identity"]');
-  const renderClientIdentity=()=>{
-    const protocol=editor.querySelector('[data-field="upstreamProtocol"]').value;
-    const label=protocol==="responses"?"Codex":protocol==="messages"?"Claude Code":"";
-    identity.innerHTML=`<option value="">透传</option>${label?`<option value="on">${label}</option>`:""}`;
-    identity.disabled=!label;
-    identity.value=label&&p.clientIdentity?"on":"";
-  };
-  identity.onchange=()=>{ p.clientIdentity=identity.value==="on"; };
-  editor.querySelector('[data-field="upstreamProtocol"]').addEventListener("change",renderClientIdentity);
-  renderClientIdentity();
+  if(identity){
+    const renderClientIdentity=()=>{
+      const protocol=editor.querySelector('[data-field="upstreamProtocol"]').value;
+      const label=protocol==="responses"?"Codex":protocol==="messages"?"Claude Code":"";
+      identity.innerHTML=`<option value="">透传</option>${label?`<option value="on">${label}</option>`:""}`;
+      identity.disabled=!label;
+      identity.value=label&&p.clientIdentity?"on":"";
+    };
+    identity.onchange=()=>{ p.clientIdentity=identity.value==="on"; };
+    editor.querySelector('[data-field="upstreamProtocol"]').addEventListener("change",renderClientIdentity);
+    renderClientIdentity();
+  }
   const enabled=editor.querySelector('[data-role="enabled"]');
   enabled.onclick=()=>{ enabled.classList.toggle("on"); p.enabled=enabled.classList.contains("on"); };
   editor.querySelector('[data-role="add-model"]').onclick=()=>{
@@ -1168,7 +1173,7 @@ function openProviderEditor(id){
   editor.querySelector('[data-role="fetch-models"]').onclick=()=>fetchModelsForCard(editor,p);
   renderProviderModels(editor,p);
   if(creating) return;
-  editor.querySelector('[data-role="delete-provider"]').onclick=async()=>{
+  if(!oauth) editor.querySelector('[data-role="delete-provider"]').onclick=async()=>{
     if(!await askConfirm({title:`删除订阅“${p.name}”？`,body:"保存的上游 Key 会一并删除。应用配置后从网关移除。",ok:"删除"})) return;
     try{ await api("/providers/"+encodeURIComponent(p.id),{method:"DELETE"}); markPending(true); closeSheet(); toast("订阅已删除，应用配置后生效"); if(page==="subs") renderSubs(); }catch(e){ toast(e.message,"err"); }
   };
@@ -1303,6 +1308,11 @@ async function saveProviderPrices(card,currentPrices){
 
 async function saveProviderCard(card,p,creating=false){
   normalizeDownstreamModels(card,p);
+  // OAuth login: omitted fields keep their stored values.
+  if(!creating&&p.id===CLAUDE_NATIVE_PROVIDER) return api("/providers/"+encodeURIComponent(p.id),{method:"PUT",body:JSON.stringify({
+    name:card.querySelector('[data-field="name"]').value.trim(),
+    enabled:card.querySelector('[data-role="enabled"]').classList.contains("on"),
+    models:p.models||[]})});
   const payload={
     name:card.querySelector('[data-field="name"]').value.trim(),
     prefix:card.querySelector('[data-field="prefix"]').value.trim(),
@@ -1322,8 +1332,11 @@ async function fetchModelsForCard(card,p){
   const out=card.querySelector('[data-role="output"]'), button=card.querySelector('[data-role="fetch-models"]');
   out.textContent="读取中…"; button.disabled=true;
   try{
-    const payload={baseUrl:card.querySelector('[data-field="baseUrl"]').value.trim(),proxyUrl:card.querySelector('[data-field="proxyUrl"]').value.trim(),upstreamProtocol:card.querySelector('[data-field="upstreamProtocol"]').value};
-    const key=card.querySelector('[data-field="apiKey"]').value.trim(); if(key) payload.apiKey=key;
+    const payload={};
+    if(p.id!==CLAUDE_NATIVE_PROVIDER){
+      for(const field of ["baseUrl","proxyUrl","upstreamProtocol"]) payload[field]=card.querySelector(`[data-field="${field}"]`).value.trim();
+      const key=card.querySelector('[data-field="apiKey"]').value.trim(); if(key) payload.apiKey=key;
+    }
     const path=p.id?"/providers/"+encodeURIComponent(p.id)+"/models":"/providers/probe";
     const r=await api(path,{method:"POST",body:JSON.stringify(payload)});
     p._upstreamModels=(r.models||[]).map(String).filter(Boolean);
