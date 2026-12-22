@@ -668,14 +668,14 @@ function renderNav(){
   });
 }
 /* Routes live in the hash so refresh, back and bookmarks keep the current view. */
-const SUB_TABS=[["conn","连接"],["quota","额度"],["auto","自动测试"]];
-let subTab="conn";
+const SUB_TABS=[["quota","额度"],["conn","连接"],["auto","自动测试"]];
+let subTab=SUB_TABS[0][0];
 function readRoute(){
   const [p,t]=location.hash.slice(1).split("/");
-  return {page:PAGES.some(x=>x[0]===p)?p:"subs",tab:SUB_TABS.some(x=>x[0]===t)?t:"conn"};
+  return {page:PAGES.some(x=>x[0]===p)?p:"subs",tab:SUB_TABS.some(x=>x[0]===t)?t:SUB_TABS[0][0]};
 }
 function routeTo(p,t){
-  const hash="#"+p+(p==="subs"&&t&&t!=="conn"?"/"+t:"");
+  const hash="#"+p+(p==="subs"&&t?"/"+t:"");
   if(location.hash===hash) applyRoute(); else location.hash=hash;
 }
 function applyRoute(){
@@ -1153,7 +1153,7 @@ function openProviderEditor(id){
     try{
       await saveProviderCard(editor,p,creating); sheetDirty=false; markPending(true);
       if(priceDirty){ providerPrices=await saveProviderPrices(editor,providerPrices); priceDirty=false; }
-      closeSheet(); toast(creating?"订阅已添加，应用配置后生效":"订阅已保存，应用配置后生效"); if(page==="subs") renderSubs();
+      closeSheet(); toast(creating?"订阅已添加，应用配置后生效":"订阅已保存，应用配置后生效"); if(page==="subs"){ if(creating) routeTo("subs","conn"); renderSubs(); }
     }catch(e){ toast(e.message,"err"); save.disabled=false; }
   };
   if(creating){

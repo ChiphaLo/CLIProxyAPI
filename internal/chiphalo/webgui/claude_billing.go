@@ -9,6 +9,9 @@ import (
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/chiphalo/quota"
 )
 
+// claudePrefix is reserved for the isolated single-account Claude provider.
+const claudePrefix = "claude/"
+
 type claudePeriod struct {
 	billing.Summary
 	Write int64 `json:"write"`
@@ -74,7 +77,8 @@ func (s *Server) claudeAccountResponse(w http.ResponseWriter, r *http.Request) {
 		row := entry.Row
 		// The isolated core refuses ambiguous accounts. Historical records lack
 		// OAuth IDs; use only this dedicated prefix and reject conflicting IDs.
-		if !strings.HasPrefix(row.Model, "claude/claude-") || row.OAuthAccountID != "" && row.OAuthAccountID != account.ID {
+		// Local model names are user-editable, so nothing after the prefix counts.
+		if !strings.HasPrefix(row.Model, claudePrefix) || row.OAuthAccountID != "" && row.OAuthAccountID != account.ID {
 			return nil
 		}
 		addClaudePeriod(&five, row, prices, now)

@@ -186,7 +186,10 @@ func (s *Server) usage(query url.Values) (map[string]any, error) {
 			// Read-only identity projection also corrects legacy alias badges.
 			// Original model, tokens, timestamps and price lookup stay unchanged.
 			raw["display_model"] = modelidentity.Display(row.Model, row.UpstreamReportedModel)
-			raw["model_mismatch"] = modelidentity.Mismatch(row.Model, row.UpstreamReportedModel)
+			// A local alias is not a mismatch when upstream served the routed model.
+			routed, _ := raw["routed_model"].(string)
+			raw["model_mismatch"] = modelidentity.Mismatch(row.Model, row.UpstreamReportedModel) &&
+				(routed == "" || modelidentity.Mismatch(routed, row.UpstreamReportedModel))
 			raw["cost"] = billing.Cost(row, prices)
 			raw["input"] = max(row.Input-row.Cached, 0)
 			raw["total"] = max(row.Input-row.Cached, 0) + row.Cached + row.Output

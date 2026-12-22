@@ -520,9 +520,14 @@ func (s *Server) prices() (map[string]*billing.Rates, error) {
 	if doc.Prices == nil {
 		doc.Prices = map[string]*billing.Rates{}
 	}
-	for _, rate := range doc.Prices {
+	for model, rate := range doc.Prices {
 		if rate == nil {
 			return nil, errors.New("invalid prices")
+		}
+		// Claude input already includes cache creation. The price editor has no
+		// field for this, so newly named models would otherwise bill it twice.
+		if strings.HasPrefix(model, claudePrefix) {
+			rate.SeparateCacheWrite = true
 		}
 		for _, value := range []float64{rate.Input, rate.Cached, rate.Write, rate.Output} {
 			if math.IsNaN(value) || math.IsInf(value, 0) || value < 0 || value > 1000000 {
