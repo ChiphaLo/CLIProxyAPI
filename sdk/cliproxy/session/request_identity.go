@@ -137,6 +137,7 @@ func selectiveCanonicalRootWithFields(format sdktranslator.Format, payload []byt
 		items = fields["messages"]
 	}
 	first := ""
+	streamLargeUser := false
 	if !items.IsArray() {
 		return root, first, true
 	}
@@ -191,6 +192,10 @@ func selectiveCanonicalRootWithFields(format sdktranslator.Format, payload []byt
 			if reuse != nil && content.Raw == userRaw && content.Raw != "" {
 				first = content.Raw
 				return false
+			} else if len(content.Raw) >= 1<<20 {
+				// Let the streaming root scanner hash large attachments without decoding a DOM.
+				streamLargeUser = true
+				return false
 			} else {
 				root.User = canonicalParts(content.Value())
 			}
@@ -203,7 +208,7 @@ func selectiveCanonicalRootWithFields(format sdktranslator.Format, payload []byt
 		}
 		return true
 	})
-	return root, first, true
+	return root, first, !streamLargeUser
 }
 
 func (*RequestIdentity) String() string { return "request-scoped identity" }

@@ -56,12 +56,29 @@ func SanitizeCodexInputItemIDsDoc(doc *ojson.Doc) bool {
 		return false
 	}
 
+	return sanitizeCodexItems(doc, input.ForEach)
+}
+
+func SanitizeCodexInputItemIDsDocWithItems(doc *ojson.Doc, parsed []ojson.Result) bool {
+	if doc == nil || doc.Len() == 0 || len(parsed) == 0 {
+		return false
+	}
+	return sanitizeCodexItems(doc, func(visit func(ojson.Result, ojson.Result) bool) {
+		for idx, item := range parsed {
+			if !visit(ojson.Result{Type: ojson.Number, Num: float64(idx)}, item) {
+				break
+			}
+		}
+	})
+}
+
+func sanitizeCodexItems(doc *ojson.Doc, each func(func(ojson.Result, ojson.Result) bool)) bool {
 	// The normal case needs no edits. Avoid allocating a history-wide plan or
 	// collision maps until an item needs repair. Borrow the inspected metadata
 	// from large items so a subsequent repair never rescans their attachments.
 	var largeItems map[int]codexInputItemFacts
 	hasChanges := false
-	input.ForEach(func(index, item ojson.Result) bool {
+	each(func(index, item ojson.Result) bool {
 		facts := inspectCodexInputItem(item)
 		if len(item.Raw) >= 64<<10 {
 			if largeItems == nil {
@@ -79,7 +96,7 @@ func SanitizeCodexInputItemIDsDoc(doc *ojson.Doc) bool {
 
 	var items []codexInputItemFacts
 	hasReferences := false
-	input.ForEach(func(index, item ojson.Result) bool {
+	each(func(index, item ojson.Result) bool {
 		facts, ok := largeItems[int(index.Int())]
 		if !ok {
 			facts = inspectCodexInputItem(item)
@@ -120,10 +137,24 @@ func SanitizeCodexInputItemIDsDoc(doc *ojson.Doc) bool {
 	var collisionMapped map[string]string
 	var aliases map[string]string
 	var callIDs map[string]string
-	rebuilt := make([]string, 0, len(items))
-	changed := false
+	rebuild := hasReferences
 	for _, item := range items {
+		if item.foreignResults.IsArray() {
+			rebuild = true
+			break
+		}
+	}
+	var rebuilt []string
+	var dropped []int
+	if rebuild {
+		rebuilt = make([]string, 0, len(items))
+	}
+	changed := false
+	for idx, item := range items {
 		if item.drop {
+			if !rebuild {
+				dropped = append(dropped, idx)
+			}
 			changed = true
 			continue
 		}
@@ -147,8 +178,12 @@ func SanitizeCodexInputItemIDsDoc(doc *ojson.Doc) bool {
 				callIDs[original] = id
 				callIDUsed[id] = true
 			}
-			part := ojson.NewDocString(raw)
-			if part.Set("call_id", id) == nil {
+			if !rebuild {
+				if err := doc.Set("input."+strconv.Itoa(idx)+".call_id", id); err != nil {
+					return false
+				}
+				changed = true
+			} else if part := ojson.NewDocString(raw); part.Set("call_id", id) == nil {
 				raw = part.String()
 				changed = true
 			}
@@ -203,8 +238,12 @@ func SanitizeCodexInputItemIDsDoc(doc *ojson.Doc) bool {
 			}
 
 			if id != originalID {
-				part := ojson.NewDocString(raw)
-				if part.Set("id", id) == nil {
+				if !rebuild {
+					if err := doc.Set("input."+strconv.Itoa(idx)+".id", id); err != nil {
+						return false
+					}
+					changed = true
+				} else if part := ojson.NewDocString(raw); part.Set("id", id) == nil {
 					raw = part.String()
 					changed = true
 					if hasReferences && item.kind != "item_reference" {
@@ -243,10 +282,20 @@ func SanitizeCodexInputItemIDsDoc(doc *ojson.Doc) bool {
 			changed = true
 			continue
 		}
-		rebuilt = append(rebuilt, raw)
+		if rebuild {
+			rebuilt = append(rebuilt, raw)
+		}
 	}
 	if !changed {
 		return false
+	}
+	if !rebuild {
+		for i := len(dropped) - 1; i >= 0; i-- {
+			if err := doc.Delete("input." + strconv.Itoa(dropped[i])); err != nil {
+				return false
+			}
+		}
+		return true
 	}
 	if len(aliases) > 0 {
 		for i, raw := range rebuilt {

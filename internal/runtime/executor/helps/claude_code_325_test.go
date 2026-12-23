@@ -20,7 +20,7 @@ func TestClaude325UpgradeCachedSoftwareKeepsIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.UserAgent != "claude-cli/2.1.351 (external, cli)" || got.PackageVersion != "0.128.0" || got.RuntimeVersion != "v26.12.1" {
+	if got.UserAgent != "claude-cli/2.1.354 (external, cli)" || got.PackageVersion != "0.128.0" || got.RuntimeVersion != "v26.12.1" {
 		t.Fatalf("stale software tuple survived: %+v", got)
 	}
 	if got.OS != old.OS || got.Arch != old.Arch || key != claudeDeviceProfileCacheKey(auth, "same-key", ClaudeDeviceProfile{}) {
@@ -28,7 +28,7 @@ func TestClaude325UpgradeCachedSoftwareKeepsIdentity(t *testing.T) {
 	}
 	r, _ := http.NewRequest("POST", "http://127.0.0.1", nil)
 	ApplyClaudeDeviceProfileHeaders(r, got)
-	if r.Header.Get("User-Agent") != got.UserAgent || DefaultClaudeVersion(nil) != "2.1.351" {
+	if r.Header.Get("User-Agent") != got.UserAgent || DefaultClaudeVersion(nil) != "2.1.354" {
 		t.Fatal("version fields disagree")
 	}
 }

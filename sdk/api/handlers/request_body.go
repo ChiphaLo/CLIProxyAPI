@@ -8,7 +8,6 @@ import (
 	"io"
 	"math"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 
@@ -52,31 +51,15 @@ func ReadRawRequestBody(c *gin.Context) ([]byte, error) {
 }
 
 func readAllWithContentLengthHint(r io.Reader, contentLength, maxBytes int64) ([]byte, error) {
-	if contentLength <= 0 {
+	if contentLength <= 0 || contentLength > maxRequestBodyPreallocBytes || (maxBytes > 0 && contentLength > maxBytes) {
 		return io.ReadAll(r)
 	}
-	prealloc := contentLength
-	if maxBytes > 0 && prealloc > maxBytes {
-		prealloc = maxBytes
-	}
-	reserveAfterRead := int64(0)
-	if prealloc > maxRequestBodyPreallocBytes {
-		if prealloc <= 64<<20 {
-			reserveAfterRead = prealloc + 1
-		}
-		prealloc = maxRequestBodyPreallocBytes
-	}
 	// Allocate one extra byte so an exact Content-Length body hits EOF without triggering slice growth.
-	buf := make([]byte, 0, int(prealloc)+1)
+	buf := make([]byte, 0, int(contentLength)+1)
 	for {
 		if len(buf) == cap(buf) {
-			if reserveAfterRead > int64(cap(buf)) {
-				// The caller has actually sent the initial buffer. Avoid growing
-				// through every intermediate capacity for admitted attachments.
-				buf = slices.Grow(buf, int(reserveAfterRead)-len(buf))
-			} else {
-				buf = append(buf, 0)[:len(buf)]
-			}
+			buf = append(buf, 0)[:len(buf)]
+
 		}
 		n, err := r.Read(buf[len(buf):cap(buf)])
 		buf = buf[:len(buf)+n]
