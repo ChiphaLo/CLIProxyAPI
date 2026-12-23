@@ -111,6 +111,10 @@ func websocketAdmission(c *gin.Context, options AdmissionOptions) bool {
 		if err != nil {
 			return deny(400, "invalid websocket tools")
 		}
+		body, err = escapePromptNULs(body)
+		if err != nil {
+			return deny(400, "invalid websocket prompt text")
+		}
 		if options.ChargeTurn != nil && !options.ChargeTurn(id) {
 			return deny(429, "CPA websocket turn rate limit reached")
 		}

@@ -182,6 +182,13 @@ func AdmissionWithOptions(options AdmissionOptions) gin.HandlerFunc {
 			continuation = &continuationWriter{ResponseWriter: c.Writer}
 			c.Writer = continuation
 		}
+		if !native {
+			body, err = escapePromptNULs(body)
+			if err != nil {
+				abort(c, http.StatusBadRequest, "invalid prompt text")
+				return
+			}
+		}
 		var selected atomic.Value
 		selected.Store(pinnedAuthID)
 		ctx := context.WithValue(c.Request.Context(), metadataKey{}, metadata)
